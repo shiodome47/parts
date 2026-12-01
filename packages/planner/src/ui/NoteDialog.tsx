@@ -25,12 +25,17 @@ export function NoteDialog({
 }) {
   const [editing, setEditing] = useState(false)
   const [value, setValue] = useState('')
+  // 書きかけがあるのに、外側・Esc で閉じようとした（閉じずに、知らせを出す）
+  const [blocked, setBlocked] = useState(false)
   const ref = useRef<HTMLTextAreaElement>(null)
+  /** 書きかけがある（保存していない変更がある） */
+  const dirty = editing && value !== note
 
   useEffect(() => {
     if (!open) return
     setValue(note)
     setEditing(!note)
+    setBlocked(false)
   }, [open, note])
 
   useEffect(() => {
@@ -44,7 +49,8 @@ export function NoteDialog({
   }
 
   return (
-    <Dialog open={open} onClose={onClose} title={title}>
+    // 書きかけがある間は、外側を押しても・Esc でも閉じない（うっかり閉じて、書いたものを消さないように）
+    <Dialog open={open} onClose={onClose} title={title} guard={dirty} onGuarded={() => setBlocked(true)}>
       {editing ? (
         <form
           className="pl-stack"
@@ -70,6 +76,11 @@ export function NoteDialog({
               }
             }}
           />
+          {blocked && dirty && (
+            <p className="pl-note pl-note-blocked" role="status">
+              書きかけがあります。「保存」か「やめる」で閉じてください。
+            </p>
+          )}
           <div className="pl-row pl-row-end">
             <span className="pl-note pl-note-hint">⌘Enter で保存</span>
             <button

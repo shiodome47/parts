@@ -3,13 +3,21 @@ import { useEffect, useRef, type ReactNode } from 'react'
 
 const stop = (e: { stopPropagation: () => void }) => e.stopPropagation()
 
-/** 画面の手前に出す小窓（Esc・外側を押すと閉じる） */
+/**
+ * 画面の手前に出す小窓（Esc・外側を押すと閉じる）。
+ *
+ * 外側で閉じるのは、外側で押し始めて、外側で離したときだけ。小窓の中で押し始めて外で離したとき
+ * （文字をドラッグで選んでいて、指・マウスが小窓の外に出たとき）は閉じない。
+ * 前は、書き換えの途中で文字を選ぶと小窓が閉じて、書きかけが消えていた
+ */
 export function Dialog({
   open,
   onClose,
   title,
   children,
   dismissible = true,
+  guard = false,
+  onGuarded,
   wide = false,
 }: {
   open: boolean
@@ -18,16 +26,38 @@ export function Dialog({
   children: ReactNode
   /** false のときは、Esc や外側では閉じない（選んでもらう必要があるとき） */
   dismissible?: boolean
+  /**
+   * true の間は、Esc や外側では閉じない（書きかけがあるとき。うっかり閉じて消さないように）。
+   * × のボタンと、中のボタン（保存・やめる）では閉じられる
+   */
+  guard?: boolean
+  /** guard のために、閉じるのを止めたとき（「書きかけがあります」と知らせるのに使う） */
+  onGuarded?: () => void
   /** 画像などを大きく見せるとき */
   wide?: boolean
 }) {
   const ref = useRef<HTMLDialogElement>(null)
+  /** 外側（うしろの暗いところ）で押し始めたか */
+  const pressedOutside = useRef(false)
   useEffect(() => {
     const d = ref.current
     if (!d) return
     if (open && !d.open) d.showModal?.()
     if (!open && d.open) d.close?.()
   }, [open])
+
+  /** Esc・外側で閉じようとしたとき */
+  const dismiss = () => {
+    if (!dismissible) return
+    if (guard) onGuarded?.()
+    else onClose()
+  }
+  // 小窓は、並べ替えられる行（メモつきの習慣など）の中に置かれることがある。
+  // 小窓の中での押す・ドラッグ・キー操作が外の行に届くと、行をつかんで動かしてしまうので、ここで止める
+  const press = (e: { stopPropagation: () => void; target: EventTarget | null; currentTarget: EventTarget | null }) => {
+    e.stopPropagation()
+    pressedOutside.current = e.target === e.currentTarget
+  }
 
   return (
     <dialog
@@ -36,16 +66,25 @@ export function Dialog({
       aria-label={title}
       onCancel={(e) => {
         e.preventDefault()
-        if (dismissible) onClose()
+        dismiss()
+      }}
+      // Esc を続けて押すと、ブラウザが onCancel を通さずに小窓を閉じることがある。
+      // 開いているはずなのに閉じられたら、閉じてよいときは閉じたことにし、止めているときは開き直す
+      onClose={() => {
+        if (!open) return
+        if (dismissible && !guard) onClose()
+        else ref.current?.showModal?.()
       }}
       onClick={(e) => {
         e.stopPropagation()
-        if (dismissible && e.target === e.currentTarget) onClose()
+        // クリックは、押し始めた所と離した所の共通の親に届く。中で押して外で離すと、小窓そのものに届くので、
+        // 「外側で押し始めた」ときだけ、外側を押したことにする
+        const outside = pressedOutside.current && e.target === e.currentTarget
+        pressedOutside.current = false
+        if (outside) dismiss()
       }}
-      // 小窓は、並べ替えられる行（メモつきの習慣など）の中に置かれることがある。
-      // 小窓の中での押す・ドラッグ・キー操作が外の行に届くと、行をつかんで動かしてしまうので、ここで止める
-      onPointerDown={stop}
-      onMouseDown={stop}
+      onPointerDown={press}
+      onMouseDown={press}
       onTouchStart={stop}
       onKeyDown={stop}
       onDoubleClick={stop}
