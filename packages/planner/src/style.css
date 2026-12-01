@@ -2079,3 +2079,8 @@
   color: var(--pl-muted);
   text-decoration: line-through;
 }
+/* メモ: 書きかけがあるのに、外側・Esc で閉じようとしたときの知らせ */
+.planner .pl-note-blocked {
+  margin: 0;
+  color: var(--pl-warning);
+}
