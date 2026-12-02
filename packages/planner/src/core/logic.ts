@@ -249,6 +249,8 @@ export interface TaskView {
   placedTo?: PlaceTarget
   /** 下ろしてきた元（「←今週」などと出す） */
   from?: Horizon
+  /** 下ろしてきた元の欄（元が「明日」「来週」の欄にあるとき、「←来週」と出すため。元が時間軸に出ていなければ無い） */
+  fromList?: PlaceTarget
   project?: Project
 }
 
@@ -299,6 +301,7 @@ export function buildColumns(data: PlannerData, now: Date): ColumnView[] {
       faded: !!child && !task.doneAt,
       placedTo: child ? (isForTomorrow(child, now) ? 'tomorrow' : isForNextWeek(child, now) ? 'nextweek' : (child.horizon as BoardHorizon)) : undefined,
       from: parent ? effectiveHorizon(parent, now) : task.habitId ? habitHorizon(task.habitId) : undefined,
+      fromList: parent ? taskList(parent, now) : undefined,
       project: task.projectId ? projects.get(task.projectId) : undefined,
     }
   }
@@ -1235,4 +1238,251 @@ export function reorderGoals(data: PlannerData, ids: string[], activeId: string,
     .filter((x): x is { task: Task; goalOrder: number } => !!x.task && x.task.goalOrder !== x.goalOrder)
     .map(({ task, goalOrder }) => ({ ...task, goalOrder, updatedAt: t }))
   return { tasks }
+}
+
+// ─── ドラッグで、ほかの欄へ移す ─────────────────────────────────
+
+/** やることの欄を、手前から先へ並べたもの（今日 → 明日 → 今週 → 来週 → 数か月 → 今年 → 一生） */
+export const TASK_LISTS: PlaceTarget[] = ['today', 'tomorrow', 'week', 'nextweek', 'month', 'year', 'life']
+
+const LIST_RANK: Record<PlaceTarget, number> = { today: 0, tomorrow: 1, week: 2, nextweek: 3, month: 4, year: 5, life: 6 }
+
+/** その欄がある列（明日の欄は今日の列、来週の欄は今週の列） */
+export function listColumn(list: PlaceTarget): BoardHorizon {
+  return list === 'tomorrow' ? 'today' : list === 'nextweek' ? 'week' : list
+}
+
+/** やることが、いま出ている欄（時間軸に出ていない＝プロジェクトの中だけのものは undefined） */
+export function taskList(task: Task, now: Date): PlaceTarget | undefined {
+  const h = effectiveHorizon(task, now)
+  if (h === 'pool') return undefined
+  if (h === 'today') return isForTomorrow(task, now) ? 'tomorrow' : 'today'
+  if (h === 'week') return isForNextWeek(task, now) ? 'nextweek' : 'week'
+  return h
+}
+
+/** 下ろしたもの（コピー）の、元がある欄。元が見つからない・時間軸に出ていない（プロジェクトの中だけ）なら undefined */
+function originList(data: PlannerData, task: Task, now: Date): PlaceTarget | undefined {
+  if (task.parentId) {
+    const parent = data.tasks.find((x) => x.id === task.parentId)
+    return parent ? taskList(parent, now) : undefined
+  }
+  const habit = task.habitId ? data.habits.find((x) => x.id === task.habitId) : undefined
+  return habit ? periodHorizon(habit.period) : undefined
+}
+
+/**
+ * ドラッグで落とせないわけ。
+ * same: 同じ欄（並べ替えになる）・時間軸に出ていない／done: 終えたもの／
+ * dated: 日付のあるものを、日付より先の欄へ（日付で欄が決まるので、日付を変える）／
+ * habit: 習慣から下ろしたものを、習慣の列より先へ
+ */
+export type DropBlock = 'same' | 'done' | 'dated' | 'habit'
+
+/** ドラッグで落とす場所（どれも無ければ、その欄の、今の優先度の一番下） */
+export interface DropPlace {
+  /** 落とした先の行（その行の優先度になり、その位置へ入る） */
+  overId?: string
+  /** 行の下半分に落とした（その行のすぐ下へ。無ければ、すぐ上へ） */
+  after?: boolean
+  /** 優先度の帯に落とした（その優先度の一番下へ） */
+  priority?: Priority
+}
+
+interface DropPlan {
+  changes: Changes
+  /** 落とした欄に出る項目（動かしたもの・下ろした先・元） */
+  landed?: string
+  /** 元に戻しただけ（元は、行や帯に落としたときだけ動かす） */
+  returned?: boolean
+}
+
+/** やることの変更を 2 つ合わせる（後ろが優先。消すものは保存しない） */
+function mergeTaskChanges(a: Changes, b: Changes): Changes {
+  const dels = [...new Set([...(a.deleteTaskIds ?? []), ...(b.deleteTaskIds ?? [])])]
+  const tasks = new Map<string, Task>()
+  for (const x of [...(a.tasks ?? []), ...(b.tasks ?? [])]) tasks.set(x.id, x)
+  for (const id of dels) tasks.delete(id)
+  return { ...(tasks.size ? { tasks: [...tasks.values()] } : {}), ...(dels.length ? { deleteTaskIds: dels } : {}) }
+}
+
+/**
+ * その欄に置いた形（列と、どの期間の分か）。
+ * 下ろしたものは、どの期間の分かを持つ（過ぎたら消える）。ふつうのやることは、明日・来週の欄のときだけ持つ
+ */
+function placedAt(task: Task, target: PlaceTarget, now: Date): Task {
+  const { placedFor: _p, ...rest } = task
+  const copy = !!(task.parentId || task.habitId)
+  const key = copy || target === 'tomorrow' || target === 'nextweek' ? placedForKey(target, now) : undefined
+  return { ...rest, horizon: listColumn(target), ...(key ? { placedFor: key } : {}), updatedAt: iso(now) }
+}
+
+/**
+ * そのやることから下ろしてあるもののうち、落とす欄より手前でないもの（とその先）。
+ * 元が自分で手前へ来るので、いらなくなる（今週のものを今日へ移したら、今日に下ろしてあった分は消す）
+ */
+function fartherCopies(data: PlannerData, task: Task, target: PlaceTarget, now: Date): string[] {
+  const byId = new Map(data.tasks.map((t) => [t.id, t]))
+  const out = new Set<string>()
+  for (const id of descendantsOf(data.tasks, task.id, now)) {
+    const copy = byId.get(id)
+    const list = copy ? taskList(copy, now) : undefined
+    if (!list || LIST_RANK[list] < LIST_RANK[target]) continue
+    out.add(id)
+    for (const x of descendantsOf(data.tasks, id, now)) out.add(x)
+  }
+  return [...out]
+}
+
+/** ドラッグで落としたときに起きること（落とせなければ、わけ） */
+function planDrop(data: PlannerData, task: Task, target: PlaceTarget, now: Date, depth = 0): DropPlan | DropBlock {
+  const from = taskList(task, now)
+  if (!from || from === target) return 'same'
+  if (task.doneAt) return 'done'
+  const moved = (): DropPlan => {
+    const gone = fartherCopies(data, task, target, now)
+    return { changes: { tasks: [placedAt(task, target, now)], ...(gone.length ? { deleteTaskIds: gone } : {}) }, landed: task.id }
+  }
+  // 下ろしたもの（←今週 などの印のあるもの）
+  if (task.parentId || task.habitId) {
+    const origin = originList(data, task, now)
+    // 元より手前の欄へ: そこへ下ろし直す
+    if (!origin || LIST_RANK[target] < LIST_RANK[origin]) return moved()
+    const parent = task.parentId ? data.tasks.find((x) => x.id === task.parentId) : undefined
+    const gone: Changes = { deleteTaskIds: [task.id, ...descendantsOf(data.tasks, task.id, now)] }
+    // 元と同じ欄へ: 元に戻す（↩ と同じ）
+    if (origin === target) return { changes: gone, landed: parent?.id, returned: true }
+    // 元より先の欄へ: 元のほうを動かす（習慣は、やることの欄からは動かせない）
+    if (!parent || depth > 20) return 'habit'
+    const up = planDrop(data, parent, target, now, depth + 1)
+    if (typeof up === 'string') return up
+    return { ...up, changes: mergeTaskChanges(gone, up.changes) }
+  }
+  // 日付のあるもの（日付で欄が決まる）
+  if (followsDue(task)) {
+    // 今日 ↔ 明日: 日付を変える（「明日→」「今日↑」のボタンと同じ）
+    if (LIST_RANK[from] <= 1 && LIST_RANK[target] <= 1) {
+      return { changes: target === 'tomorrow' ? postponeToTomorrow(task, now) : bringToToday(task, now), landed: task.id }
+    }
+    // 手前の欄へ: 下ろす（元は日付の欄に残る。「今週やる」などと同じ）
+    if (LIST_RANK[target] < LIST_RANK[from]) {
+      const changes = placeDown(data, task, target, now)
+      return { changes, landed: changes.tasks?.[0]?.id }
+    }
+    return 'dated'
+  }
+  // ふつうのやること: そのまま移す
+  return moved()
+}
+
+/** ドラッグで、その欄へ落とせないわけ（落とせるなら undefined） */
+export function taskDropBlock(data: PlannerData, task: Task, target: PlaceTarget, now: Date): DropBlock | undefined {
+  const plan = planDrop(data, task, target, now)
+  return typeof plan === 'string' ? plan : undefined
+}
+
+/** ドラッグで落とせる欄（いまの欄は除く） */
+export function taskDropTargets(data: PlannerData, task: Task, now: Date): PlaceTarget[] {
+  return TASK_LISTS.filter((list) => !taskDropBlock(data, task, list, now))
+}
+
+/** 欄に並んでいるやること（画面の順。優先度 A → P、その中は順番どおり） */
+function listTasks(data: PlannerData, list: PlaceTarget, now: Date): Task[] {
+  return numbered(data.tasks.filter((t) => taskList(t, now) === list && isVisible(t, now))).map((x) => x.task)
+}
+
+/** 欄の中の、落とした場所へ入れる（変わったものだけを返す） */
+function placeInList(data: PlannerData, id: string, list: PlaceTarget, place: DropPlace, loose: boolean, now: Date): Task[] {
+  const me = data.tasks.find((t) => t.id === id)
+  if (!me) return []
+  const rows = listTasks(data, list, now).filter((t) => t.id !== id)
+  const over = place.overId ? rows.find((r) => r.id === place.overId) : undefined
+  // 元に戻しただけのときは、行や帯に落としたときだけ動かす
+  if (!over && !place.priority && !loose) return []
+  const priority = over?.priority ?? place.priority ?? me.priority
+  const same = rows.filter((r) => r.priority === priority)
+  const at = over ? same.indexOf(over) + (place.after ? 1 : 0) : same.length
+  const t = iso(now)
+  return [...same.slice(0, at), { ...me, priority }, ...same.slice(at)]
+    .map((x, order) => ({ x, order }))
+    .filter(({ x, order }) => x.order !== order || (x.id === id && me.priority !== priority))
+    .map(({ x, order }) => ({ ...x, order, updatedAt: t }))
+}
+
+/**
+ * やることを、ドラッグでほかの欄へ落とす（今日 → 今週、来週 → 今週、今日 → 明日 など）。
+ * - ふつうのやること: その欄へ移る
+ * - 下ろしたもの（←今週 などの印のあるもの）: 元より手前の欄なら、そこへ下ろし直す。元と同じ欄なら、元に戻す（↩ と同じ）。
+ *   元より先の欄なら、下ろした分は消して、元のほうを移す
+ * - 日付のあるもの: 今日 ↔ 明日は、日付が変わる。日付の欄より手前へは「下ろす」（元は日付の欄に残る）。
+ *   日付の欄より先へは動かせない（日付を変える）
+ * - 終えたものは動かせない
+ * 落とした行があれば、その行の優先度になり、その位置へ入る（並べ替えと同じ）。帯に落とせば、その優先度の一番下。
+ * どちらでもなければ、今の優先度の一番下。落とせないときは、何も返さない（わけは taskDropBlock）
+ */
+export function dropTask(data: PlannerData, task: Task, target: PlaceTarget, place: DropPlace, now: Date): Changes {
+  const plan = planDrop(data, task, target, now)
+  if (typeof plan === 'string') return {}
+  if (!plan.landed) return plan.changes
+  const placed = placeInList(applyChanges(data, plan.changes), plan.landed, target, place, !plan.returned, now)
+  return mergeTaskChanges(plan.changes, { tasks: placed })
+}
+
+/** 習慣を、ドラッグでほかの期間の列へ落とす場所 */
+export interface HabitDropPlace {
+  /** 落とした先の習慣（その位置へ入る） */
+  overId?: string
+  /** 行の下半分に落とした（その行のすぐ下へ） */
+  after?: boolean
+  /** そのプロジェクトへ移す（まとまりの見出し・まとまりの中の行へ落としたとき）。無ければ、今のまま */
+  projectId?: string
+}
+
+/**
+ * 習慣を、ドラッグでほかの期間の列へ移す（毎日 → 毎週 など）。
+ * - ids: 落とした先の列に、いま並んでいる習慣（画面の順）。place.overId があれば、その位置へ。無ければ一番下
+ * - チェック・記録・「その日」（曜日・日にち）は、そのまま残す（「その日」は、元の期間に戻せば、また効く）
+ * - 下ろしてあって、まだ終えていないやることのうち、新しい列より手前でないものは消す
+ *   （今日に下ろしてある毎週の習慣を、毎日にしたとき など）。残るものは、プロジェクトをそろえる
+ */
+export function moveHabitToPeriod(data: PlannerData, habit: Habit, period: Period, ids: string[], place: HabitDropPlace, now: Date): Changes {
+  if (habit.period === period || habit.endedAt) return {}
+  if (place.projectId && !data.projects.some((p) => p.id === place.projectId)) return {}
+  const t = iso(now)
+  const byId = new Map(data.habits.map((h) => [h.id, h]))
+  const rows = ids.filter((id) => id !== habit.id && byId.get(id)?.period === period)
+  const projectId = place.projectId ?? habit.projectId
+  const { projectId: _p, ...rest } = habit
+  const base: Habit = { ...rest, period, ...(projectId ? { projectId } : {}), updatedAt: t }
+  let habits: Habit[]
+  if (place.overId && rows.includes(place.overId)) {
+    // 落とした行の位置へ入れて、並んでいる順に振り直す
+    const at = rows.indexOf(place.overId) + (place.after ? 1 : 0)
+    habits = [...rows.slice(0, at), habit.id, ...rows.slice(at)]
+      .map((id, order) => ({ x: id === habit.id ? base : byId.get(id)!, order }))
+      .filter(({ x, order }) => x.id === habit.id || x.order !== order)
+      .map(({ x, order }) => ({ ...x, order, updatedAt: t }))
+  } else {
+    const same = data.habits.filter((h) => h.period === period && !h.endedAt && h.id !== habit.id)
+    habits = [{ ...base, order: same.length === 0 ? 0 : Math.max(...same.map((h) => h.order)) + 1 }]
+  }
+  // 下ろしてある、まだのやること: 新しい列より手前でないものは消す。残るものは、プロジェクトをそろえる
+  const tasksById = new Map(data.tasks.map((x) => [x.id, x]))
+  const rank = RANK[periodHorizon(period)]
+  const gone = new Set<string>()
+  const open = openHabitCopies(data, habit, now)
+  for (const id of open) {
+    const copy = tasksById.get(id)
+    if (!copy || copy.horizon === 'pool' || RANK[copy.horizon] < rank) continue
+    gone.add(id)
+    for (const x of descendantsOf(data.tasks, id, now)) gone.add(x)
+  }
+  const tasks =
+    projectId === habit.projectId
+      ? []
+      : open
+          .filter((id) => !gone.has(id))
+          .map((id) => tasksById.get(id)!)
+          .map(({ projectId: _q, ...x }) => ({ ...x, ...(projectId ? { projectId } : {}), updatedAt: t }))
+  return { habits, ...(tasks.length ? { tasks } : {}), ...(gone.size ? { deleteTaskIds: [...gone] } : {}) }
 }

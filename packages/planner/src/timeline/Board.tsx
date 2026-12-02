@@ -1,16 +1,34 @@
 import { ChevronRight, Maximize2, Minimize2 } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react'
 import { safeLocalStore } from '../ui/storage'
 import { periodLabel } from '../core'
 import { HORIZON_NAME, HORIZON_SUB, PRIORITY_NAME } from '../core'
-import { buildColumns, emptyPriorityGaps, newHabit, newTask, reorderTasks, setPriority, type ColumnView, type TaskView } from '../core'
+import {
+  applyChanges,
+  buildColumns,
+  dropTask,
+  emptyPriorityGaps,
+  listColumn,
+  moveHabitToPeriod,
+  newHabit,
+  newTask,
+  reorderTasks,
+  setPriority,
+  taskDropBlock,
+  taskDropTargets,
+  type ColumnView,
+  type DropBlock,
+  type PlaceTarget,
+  type TaskView,
+} from '../core'
 import { useDroppable } from '@dnd-kit/core'
-import { verticalListSortingStrategy } from '@dnd-kit/sortable'
-import { SortableList } from '../ui/dnd'
-import { PRIORITIES, type PlannerData, type Priority } from '../core'
+import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
+import { BoardDnd, DropZone, useBoardDrag, type BoardDrop, type ListKey } from './boardDnd'
+import { PRIORITIES, type Period, type PlannerData, type Priority } from '../core'
 import type { PlannerStore } from '../ui/types'
 import { AddInput, HabitRow, ProjectDot, TaskRow } from '../ui/Rows'
 import { GROUP_DROP, groupHabits, habitDropChanges, type HabitGroup } from './habitGroups'
+import type { HabitView } from '../core'
 import { JumpBar, scrollToElement } from '../ui/JumpBar'
 import { EndedHabits } from '../ui/EndedHabits'
 
@@ -41,13 +59,138 @@ function useOpenGroups(): [Set<string>, (key: string) => void] {
   return [open, toggle]
 }
 
+/** 欄の名前（ドラッグの落とし先）。やること: tasks:today・tasks:tomorrow …／習慣: habits:day・habits:week … */
+const taskKey = (list: PlaceTarget): ListKey => `tasks:${list}`
+const habitKey = (period: Period): ListKey => `habits:${period}`
+const groupKey = (h: string, projectId: string) => `${h}:${projectId}`
+
+/** 列の習慣の並び。ids は、並べ替えられる行（この列の期間の習慣で、見えているもの。「その日」で自動で出している分は除く）。画面の並び順 */
+function habitLayout(col: ColumnView, data: PlannerData, openGroups: Set<string>): { single: HabitView[]; groups: HabitGroup[]; ids: string[] } {
+  // 同じプロジェクトの習慣が 2 つ以上あれば、1 行（「ヨガ あと 8」）にまとめてたたむ
+  const { single, groups } = groupHabits(col.habits, data)
+  const ids = [...single, ...groups.flatMap((g) => (openGroups.has(groupKey(col.horizon, g.project.id)) ? g.views : []))]
+    .filter((v) => !v.auto)
+    .map((v) => v.habit.id)
+  return { single, groups, ids }
+}
+
+/** ドラッグで落とせなかったときに出す、わけ */
+const BLOCK_TEXT: Record<DropBlock, string> = {
+  same: '',
+  done: '終えたものは、ほかの欄へ移せません。',
+  dated: '日付のあるものは、日付で欄が決まります。先の欄へ送るときは、日付を変えてください。',
+  habit: '習慣から下ろしたものは、習慣の列より先へは移せません。',
+}
+
 /**
  * 時間軸ボード。今日・今週・数か月・今年・一生を横に並べる（スマホでは横にめくる）。
  * どの列も「習慣」と「やること（A1, B1 …）」の 2 段。今日の列だけ「明日」の欄がある。
+ * 行は、ドラッグで並べ替えられ、ほかの欄（ほかの列・明日・来週）へも移せる（やることは、やることの欄へ。習慣は、習慣の欄へ）
  */
 export function Board({ data, store, now }: { data: PlannerData; store: PlannerStore; now: Date }) {
   const columns = useMemo(() => buildColumns(data, now), [data, now])
   const boardRef = useRef<HTMLDivElement>(null)
+  const [openGroups, toggleGroup] = useOpenGroups()
+  // ドラッグで落とせなかったときの、わけ（しばらくすると消える）
+  const [notice, setNotice] = useState<string | null>(null)
+  useEffect(() => {
+    if (!notice) return
+    const timer = setTimeout(() => setNotice(null), 6000)
+    return () => clearTimeout(timer)
+  }, [notice])
+
+  /** その欄に並んでいるやること（画面の順） */
+  const taskViews = (list: PlaceTarget): TaskView[] => {
+    const col = columns.find((c) => c.horizon === listColumn(list))
+    return !col ? [] : list === 'tomorrow' ? col.tomorrow : list === 'nextweek' ? col.nextWeek : col.tasks
+  }
+
+  const targetsOf = (kind: 'task' | 'habit', id: string, from: ListKey): ListKey[] => {
+    if (kind === 'habit') return columns.flatMap((c) => (c.habitPeriod && habitKey(c.habitPeriod) !== from ? [habitKey(c.habitPeriod)] : []))
+    const task = data.tasks.find((t) => t.id === id)
+    return task ? taskDropTargets(data, task, now).map(taskKey) : []
+  }
+
+  const dropTaskRow = ({ id, from, to, over }: BoardDrop) => {
+    const task = data.tasks.find((t) => t.id === id)
+    if (!task) return
+    const list = to.slice('tasks:'.length) as PlaceTarget
+    if (from === to) {
+      // 同じ欄の中: 並べ替え（落とした行の優先度になる）か、空の優先度の帯へ
+      if (over.role === 'priority') void store.apply(setPriority(data, task, over.priority, new Date()))
+      else if (over.role === 'row')
+        void store.apply(reorderTasks(data, taskViews(list).map((v) => v.task.id), id, over.id, new Date()))
+      return
+    }
+    const block = taskDropBlock(data, task, list, now)
+    if (block) return setNotice(BLOCK_TEXT[block] || null)
+    setNotice(null)
+    void store.apply(
+      dropTask(
+        data,
+        task,
+        list,
+        { ...(over.role === 'row' ? { overId: over.id, after: over.after } : {}), ...(over.role === 'priority' ? { priority: over.priority } : {}) },
+        now,
+      ),
+    )
+  }
+
+  const dropHabitRow = ({ id, from, to, over }: BoardDrop) => {
+    const period = to.slice('habits:'.length) as Period
+    const col = columns.find((c) => c.habitPeriod === period)
+    const habit = data.habits.find((x) => x.id === id)
+    if (!col || !habit) return
+    const { groups, ids } = habitLayout(col, data, openGroups)
+    const open = (projectId: string) => {
+      if (!openGroups.has(groupKey(col.horizon, projectId))) toggleGroup(groupKey(col.horizon, projectId))
+    }
+    if (from === to) {
+      if (over.role !== 'row' && over.role !== 'group') return
+      // まとまり（プロジェクト）へ落とせば、そのプロジェクトへ移る。外へ出せば外れる。ほかは並べ替え
+      const overId = over.role === 'group' ? GROUP_DROP + over.projectId : over.id
+      void store.apply(habitDropChanges(data, ids, groups, id, overId, new Date()))
+      // 閉じているまとまりの見出しへ落としたら、開いて、入ったのが見えるようにする
+      if (over.role === 'group') open(over.projectId)
+      return
+    }
+    // ほかの期間の列へ: その期間の習慣になる。まとまりの見出し・まとまりの中の行へ落とせば、そのプロジェクトへも移る
+    const projectId =
+      over.role === 'group' ? over.projectId : over.role === 'row' ? groups.find((g) => g.views.some((v) => v.habit.id === over.id))?.project.id : undefined
+    const changes = moveHabitToPeriod(
+      data,
+      habit,
+      period,
+      ids,
+      { ...(over.role === 'row' ? { overId: over.id, after: over.after } : {}), ...(projectId ? { projectId } : {}) },
+      now,
+    )
+    void store.apply(changes)
+    // 入った先が、閉じているまとまりなら、開いて見えるようにする
+    const after = applyChanges(data, changes)
+    const next = buildColumns(after, now).find((c) => c.habitPeriod === period)
+    const joined = next ? groupHabits(next.habits, after).groups.find((g) => g.views.some((v) => v.habit.id === id)) : undefined
+    if (joined) open(joined.project.id)
+  }
+
+  /** つかんでいる間、指に付いて動く写し（番号と名前だけ） */
+  const ghost = (kind: 'task' | 'habit', id: string, into: boolean) => {
+    if (kind === 'habit') {
+      const habit = data.habits.find((x) => x.id === id)
+      return habit ? (
+        <div className={`pl-drag-ghost${into ? ' pl-drag-ghost-into' : ''}`}>
+          <span className="pl-title-text">{habit.title}</span>
+        </div>
+      ) : null
+    }
+    const view = columns.flatMap((c) => [...c.tasks, ...c.tomorrow, ...c.nextWeek]).find((v) => v.task.id === id)
+    return view ? (
+      <div className={`pl-drag-ghost pl-p-${view.task.priority}`}>
+        <span className="pl-task-label">{view.label}</span>
+        <span className="pl-title-text">{view.task.title}</span>
+      </div>
+    ) : null
+  }
   // 見出しを押して広げている列（全文を折り返して出す）。この端末だけに覚えておく
   const [wide, setWideState] = useState<string | null>(() => safeLocalStore.get(WIDE_KEY))
   const setWide = (h: string | null) => {
@@ -83,14 +226,12 @@ export function Board({ data, store, now }: { data: PlannerData; store: PlannerS
           scrollToElement(boardRef.current?.querySelector(`[data-horizon="${h}"]`), true)
         }}
       />
-      <div
-        ref={boardRef}
-        className="pl-board"
-        role="list"
-        aria-label="時間軸"
-        // PC: 広げた列だけ 2 倍の幅に（スマホでは CSS で横に並べてめくるので、これは効かない）
-        style={wide ? { gridTemplateColumns: columns.map((c) => (c.horizon === wide ? 'minmax(440px, 2fr)' : 'minmax(260px, 1fr)')).join(' ') } : undefined}
-      >
+      <BoardDnd targetsOf={targetsOf} onStart={() => setNotice(null)} onDrop={(drop) => (drop.kind === 'task' ? dropTaskRow(drop) : dropHabitRow(drop))} ghost={ghost}>
+        <BoardGrid
+          boardRef={boardRef}
+          // PC: 広げた列だけ 2 倍の幅に（スマホでは CSS で横に並べてめくるので、これは効かない）
+          style={wide ? { gridTemplateColumns: columns.map((c) => (c.horizon === wide ? 'minmax(440px, 2fr)' : 'minmax(260px, 1fr)')).join(' ') } : undefined}
+        >
         {columns.map((col) => (
           <Column
             key={col.horizon}
@@ -98,6 +239,8 @@ export function Board({ data, store, now }: { data: PlannerData; store: PlannerS
             data={data}
             store={store}
             now={now}
+            openGroups={openGroups}
+            toggleGroup={toggleGroup}
             wide={wide === col.horizon}
             onToggleWide={() => {
               const next = wide === col.horizon ? null : col.horizon
@@ -107,8 +250,31 @@ export function Board({ data, store, now }: { data: PlannerData; store: PlannerS
             }}
           />
         ))}
-      </div>
+        </BoardGrid>
+      </BoardDnd>
+      {notice && (
+        <p className="pl-board-notice" role="status">
+          {notice}
+        </p>
+      )}
     </>
+  )
+}
+
+/** 列を並べる枠。ドラッグの間は、印（pl-board-dragging）を付ける（スマホで、横にめくる位置合わせを止めて、端で送れるように） */
+function BoardGrid({ boardRef, style, children }: { boardRef: RefObject<HTMLDivElement | null>; style?: CSSProperties; children: ReactNode }) {
+  const drag = useBoardDrag()
+  return (
+    <div
+      ref={boardRef}
+      className={`pl-board${drag ? ' pl-board-dragging' : ''}`}
+      role="list"
+      aria-label="時間軸"
+      // ほかの欄で、入る場所を空ける高さ（つかんだ行の高さ）
+      style={drag?.height ? ({ ...style, '--pl-drop-gap': `${Math.round(drag.height)}px` } as CSSProperties) : style}
+    >
+      {children}
+    </div>
   )
 }
 
@@ -117,6 +283,8 @@ function Column({
   data,
   store,
   now,
+  openGroups,
+  toggleGroup,
   wide,
   onToggleWide,
 }: {
@@ -124,6 +292,9 @@ function Column({
   data: PlannerData
   store: PlannerStore
   now: Date
+  /** 開いている、プロジェクトごとの習慣のまとまり */
+  openGroups: Set<string>
+  toggleGroup: (key: string) => void
   wide: boolean
   onToggleWide: () => void
 }) {
@@ -131,14 +302,8 @@ function Column({
   const [tomorrowPriority, setTomorrowPriority] = useState<Priority>('B')
   const h = col.horizon
   const doneHabits = col.habits.filter((x) => x.checked).length
-  // 同じプロジェクトの習慣が 2 つ以上あれば、1 行（「ヨガ あと 8」）にまとめてたたむ
-  const [openGroups, toggleGroup] = useOpenGroups()
-  const { single, groups } = groupHabits(col.habits, data)
-  const groupKey = (g: HabitGroup) => `${h}:${g.project.id}`
-  // 並べ替えるのは、この列の期間の習慣で、見えているものだけ（「その日」で自動で出している毎月の習慣は除く）。画面の並び順
-  const ownHabitIds = [...single, ...groups.flatMap((g) => (openGroups.has(groupKey(g)) ? g.views : []))]
-    .filter((v) => !v.auto)
-    .map((v) => v.habit.id)
+  // 同じプロジェクトの習慣は、1 行にまとめてたたむ。並べ替えるのは、この列の期間の習慣で、見えているものだけ
+  const { single, groups, ids: ownHabitIds } = habitLayout(col, data, openGroups)
   const openTasks = col.tasks.filter((x) => !x.done && !x.faded).length
 
   return (
@@ -172,7 +337,7 @@ function Column({
       </header>
 
       {col.habitPeriod && (
-        <div className="pl-block">
+        <DropZone list={habitKey(col.habitPeriod)} column={h} main className="pl-block">
           <h3 className="pl-block-title">
             習慣
             {col.habits.length > 0 && (
@@ -181,34 +346,27 @@ function Column({
               </span>
             )}
           </h3>
-          <SortableList
-            ids={ownHabitIds}
-            strategy={verticalListSortingStrategy}
-            onMove={(a, o) => {
-              // まとまり（プロジェクト）へ落とせば、そのプロジェクトへ移る。外へ出せば外れる。ほかは並べ替え
-              void store.apply(habitDropChanges(data, ownHabitIds, groups, a, o, new Date()))
-              // 閉じているまとまりの見出しへ落としたら、開いて、入ったのが見えるようにする
-              const g = o.startsWith(GROUP_DROP) ? groups.find((x) => GROUP_DROP + x.project.id === o) : undefined
-              if (g && !openGroups.has(groupKey(g))) toggleGroup(groupKey(g))
-            }}
-          >
+          {/* 落としたときの動き（並べ替え・プロジェクトへ移す・ほかの期間へ移す）は、Board の dropHabitRow */}
+          <SortableContext id={habitKey(col.habitPeriod)} items={ownHabitIds} strategy={verticalListSortingStrategy}>
             <ul className="pl-list">
               {single.map((v) => (
-                <HabitRow key={v.auto ? `auto-${v.habit.id}` : v.habit.id} view={v} data={data} store={store} now={now} />
+                <HabitRow key={v.auto ? `auto-${v.habit.id}` : v.habit.id} view={v} data={data} store={store} now={now} column={h} />
               ))}
               {groups.map((g) => (
                 <HabitGroupRow
                   key={g.project.id}
                   group={g}
-                  open={openGroups.has(groupKey(g))}
-                  onToggle={() => toggleGroup(groupKey(g))}
+                  list={habitKey(col.habitPeriod!)}
+                  column={h}
+                  open={openGroups.has(groupKey(h, g.project.id))}
+                  onToggle={() => toggleGroup(groupKey(h, g.project.id))}
                   data={data}
                   store={store}
                   now={now}
                 />
               ))}
             </ul>
-          </SortableList>
+          </SortableContext>
           <AddInput
             placeholder="＋ 習慣を足す"
             label={`${HORIZON_NAME[h]}の習慣を足す`}
@@ -216,15 +374,15 @@ function Column({
           />
           {/* 終えた習慣（卒業・お休み）は、一番下にたたんでおく */}
           <EndedHabits habits={col.ended} data={data} store={store} now={now} />
-        </div>
+        </DropZone>
       )}
 
-      <div className="pl-block">
+      <DropZone list={taskKey(h)} column={h} main className="pl-block">
         <h3 className="pl-block-title">
           やること
           {openTasks > 0 && <span className="pl-count">{openTasks}</span>}
         </h3>
-        <TaskGroups views={col.tasks} data={data} store={store} now={now} />
+        <TaskGroups list={h} views={col.tasks} data={data} store={store} now={now} />
         <AddInput
           placeholder="＋ やることを足す"
           label={`${HORIZON_NAME[h]}のやることを足す`}
@@ -232,12 +390,12 @@ function Column({
           onPriority={setPriority}
           onAdd={(title) => void store.apply({ tasks: [newTask(data, { title, horizon: h, priority }, now)] })}
         />
-      </div>
+      </DropZone>
 
       {h === 'today' && (
-        <div className="pl-block pl-tomorrow">
+        <DropZone list={taskKey('tomorrow')} column={h} className="pl-block pl-tomorrow">
           <h3 className="pl-block-title">明日</h3>
-          <TaskGroups views={col.tomorrow} data={data} store={store} now={now} />
+          <TaskGroups list="tomorrow" views={col.tomorrow} data={data} store={store} now={now} />
           <AddInput
             placeholder="＋ 明日やることを足す"
             label="明日やることを足す"
@@ -247,13 +405,13 @@ function Column({
               void store.apply({ tasks: [newTask(data, { title, horizon: 'today', priority: tomorrowPriority, tomorrow: true }, now)] })
             }
           />
-        </div>
+        </DropZone>
       )}
 
       {h === 'week' && (
-        <div className="pl-block pl-tomorrow">
+        <DropZone list={taskKey('nextweek')} column={h} className="pl-block pl-tomorrow">
           <h3 className="pl-block-title">来週</h3>
-          <TaskGroups views={col.nextWeek} data={data} store={store} now={now} />
+          <TaskGroups list="nextweek" views={col.nextWeek} data={data} store={store} now={now} />
           <AddInput
             placeholder="＋ 来週やることを足す"
             label="来週やることを足す"
@@ -263,7 +421,7 @@ function Column({
               void store.apply({ tasks: [newTask(data, { title, horizon: 'week', priority: tomorrowPriority, nextWeek: true }, now)] })
             }
           />
-        </div>
+        </DropZone>
       )}
     </section>
   )
@@ -274,6 +432,8 @@ function Column({
  */
 function HabitGroupRow({
   group,
+  list,
+  column,
   open,
   onToggle,
   data,
@@ -281,6 +441,9 @@ function HabitGroupRow({
   now,
 }: {
   group: HabitGroup
+  /** この列の習慣の欄（ドラッグの落とし先） */
+  list: ListKey
+  column: string
   open: boolean
   onToggle: () => void
   data: PlannerData
@@ -288,8 +451,8 @@ function HabitGroupRow({
   now: Date
 }) {
   const { project, label, views, left } = group
-  // 見出しは、習慣をドラッグで落とせる（そのプロジェクトへ移る）
-  const drop = useDroppable({ id: `${GROUP_DROP}${project.id}` })
+  // 見出しは、習慣をドラッグで落とせる（そのプロジェクトへ移る）。同じプロジェクトのまとまりが、いくつかの列にあるので、id は列ごとに分ける
+  const drop = useDroppable({ id: `${GROUP_DROP}${column}:${project.id}`, data: { role: 'group', list, projectId: project.id } })
   return (
     <li className={`pl-habit-group${open ? ' pl-habit-group-open' : ''}${left === 0 ? ' pl-done' : ''}`}>
       <button
@@ -308,7 +471,7 @@ function HabitGroupRow({
       {open && (
         <ul className="pl-list pl-habit-group-items">
           {views.map((v) => (
-            <HabitRow key={v.habit.id} view={v} data={data} store={store} now={now} />
+            <HabitRow key={v.habit.id} view={v} data={data} store={store} now={now} column={column} />
           ))}
         </ul>
       )}
@@ -316,43 +479,32 @@ function HabitGroupRow({
   )
 }
 
-/** ドラッグで、空の優先度に移すときの落とし先の id（行の id とぶつからないように頭に付ける） */
-const PRIORITY_DROP = 'priority:'
-
-/** 落とし先の id から優先度を読む（行の id なら undefined） */
-function droppedPriority(id: string): Priority | undefined {
-  const p = id.startsWith(PRIORITY_DROP) ? id.slice(PRIORITY_DROP.length) : ''
-  return (PRIORITIES as string[]).includes(p) ? (p as Priority) : undefined
-}
-
 /**
  * 優先度ごとのまとまり（A 重要・緊急 … P Private）。空のまとまりは出さない。
  * ドラッグしている間だけ、空の優先度の落とし先（細い帯）を、その優先度の場所に重ねて出す
  * （B の上に A、C の下に D・P など）。帯に落とすと、その優先度に変わる。
- * 帯は行の上に重ねるので、出ても行は動かない（つかんだ行が指からずれない）
+ * 帯は行の上に重ねるので、出ても行は動かない（つかんだ行が指からずれない）。
+ * 帯を出すのは、つかんだ行の欄だけ（ほかの欄へ落とすときは、優先度は今のまま。行に落とせば、その行の優先度）。
+ * 落としたときの動きは、Board の dropTaskRow
  */
-function TaskGroups({ views, data, store, now }: { views: TaskView[]; data: PlannerData; store: PlannerStore; now: Date }) {
-  const [dragging, setDragging] = useState(false)
+function TaskGroups({ list, views, data, store, now }: { list: PlaceTarget; views: TaskView[]; data: PlannerData; store: PlannerStore; now: Date }) {
+  const drag = useBoardDrag()
+  const key = taskKey(list)
+  const dragging = drag?.kind === 'task' && drag.from === key
   if (views.length === 0) return null
   // 画面に並んでいる順（A → P）。別の優先度のまとまりへ落とすと、その優先度になる
   const ids = views.map((v) => v.task.id)
   const present = PRIORITIES.filter((p) => views.some((v) => v.task.priority === p))
   const gaps = emptyPriorityGaps(present)
   const last = present[present.length - 1]
-  const onMove = (activeId: string, overId: string) => {
-    const to = droppedPriority(overId)
-    if (!to) return void store.apply(reorderTasks(data, ids, activeId, overId, new Date()))
-    const task = views.find((v) => v.task.id === activeId)?.task
-    if (task) void store.apply(setPriority(data, task, to, new Date()))
-  }
   return (
-    <SortableList ids={ids} strategy={verticalListSortingStrategy} onMove={onMove} onDragging={setDragging}>
+    <SortableContext id={key} items={ids} strategy={verticalListSortingStrategy}>
       {present.map((p, i) => {
         const group = views.filter((v) => v.task.priority === p)
         const above = gaps.before[p]
         return (
           <div key={p} className="pl-group">
-            {dragging && above && <PriorityDrops priorities={above} place={i === 0 ? 'top' : 'between'} />}
+            {dragging && above && <PriorityDrops list={key} priorities={above} place={i === 0 ? 'top' : 'between'} />}
             <div className={`pl-group-title pl-p-${p}`}>
               <span className="pl-pbadge">{p}</span>
               {PRIORITY_NAME[p]}
@@ -362,27 +514,28 @@ function TaskGroups({ views, data, store, now }: { views: TaskView[]; data: Plan
                 <TaskRow key={v.task.id} view={v} data={data} store={store} now={now} />
               ))}
             </ul>
-            {dragging && p === last && gaps.after.length > 0 && <PriorityDrops priorities={gaps.after} place="bottom" />}
+            {dragging && p === last && gaps.after.length > 0 && <PriorityDrops list={key} priorities={gaps.after} place="bottom" />}
           </div>
         )
       })}
-    </SortableList>
+    </SortableContext>
   )
 }
 
 /** 空の優先度の落とし先を横に並べた帯（place: まとまりの上の端・まとまりの間・最後のまとまりの下） */
-function PriorityDrops({ priorities, place }: { priorities: Priority[]; place: 'top' | 'between' | 'bottom' }) {
+function PriorityDrops({ list, priorities, place }: { list: ListKey; priorities: Priority[]; place: 'top' | 'between' | 'bottom' }) {
   return (
     <div className={`pl-pdrops pl-pdrops-${place}`} aria-hidden="true">
       {priorities.map((p) => (
-        <PriorityDrop key={p} priority={p} />
+        <PriorityDrop key={p} list={list} priority={p} />
       ))}
     </div>
   )
 }
 
-function PriorityDrop({ priority }: { priority: Priority }) {
-  const { setNodeRef, isOver } = useDroppable({ id: `${PRIORITY_DROP}${priority}` })
+function PriorityDrop({ list, priority }: { list: ListKey; priority: Priority }) {
+  // 行の id とぶつからないように頭に付ける。欄ごとに分ける（ほかの欄にも、同じ優先度の帯が出るので）
+  const { setNodeRef, isOver } = useDroppable({ id: `priority:${list}:${priority}`, data: { role: 'priority', list, priority } })
   return (
     <div ref={setNodeRef} className={`pl-pdrop pl-p-${priority}${isOver ? ' pl-pdrop-over' : ''}`} data-testid={`priority-drop-${priority}`}>
       <span className="pl-pbadge">{priority}</span>

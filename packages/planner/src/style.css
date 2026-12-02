@@ -2084,3 +2084,101 @@
   margin: 0;
   color: var(--pl-warning);
 }
+/* ─── ドラッグで、ほかの欄（ほかの列・明日・来週）へ移す ─── */
+/* つかんでいる間、指に付いて動く写し（番号と名前）。元の行は、薄くなってその場に残る */
+.planner .pl-drag-ghost {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 100%;
+  padding: 4px 10px;
+  border: 1px solid var(--pl-border);
+  border-radius: 8px;
+  background: var(--pl-panel-2);
+  box-shadow: 0 8px 22px rgb(0 0 0 / 0.22);
+  color: var(--pl-text);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: grabbing;
+}
+/* まとまりの見出しに重ねている間は薄くして、下の見出し（入る先）を見せる */
+.planner .pl-drag-ghost.pl-drag-ghost-into {
+  opacity: 0.45;
+}
+.planner .pl-drag-ghost .pl-title-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.planner .pl-board .pl-task.pl-dragging,
+.planner .pl-board .pl-habit.pl-dragging {
+  opacity: 0.35;
+  background: transparent;
+  box-shadow: none;
+}
+/* 落とせる欄は点線の枠、いま重ねている欄は実線の枠 */
+.planner .pl-drop-ok {
+  outline: 1.5px dashed color-mix(in srgb, var(--pl-accent) 45%, transparent);
+  outline-offset: -1px;
+  border-radius: 8px;
+}
+.planner .pl-drop-ok.pl-drop-over {
+  outline: 2px solid var(--pl-accent);
+  background-color: color-mix(in srgb, var(--pl-accent) 8%, transparent);
+}
+/* ほかの欄の行に重ねたとき: 入る場所（その行のすぐ上・すぐ下）を空けて、点線の枠で見せる */
+.planner .pl-drop-before,
+.planner .pl-drop-after {
+  position: relative;
+}
+.planner .pl-drop-before {
+  margin-top: var(--pl-drop-gap, 34px);
+}
+.planner .pl-drop-after {
+  margin-bottom: var(--pl-drop-gap, 34px);
+}
+.planner .pl-drop-before::before,
+.planner .pl-drop-after::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  box-sizing: border-box;
+  height: calc(var(--pl-drop-gap, 34px) - 4px);
+  border: 1.5px dashed var(--pl-accent);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--pl-accent) 10%, transparent);
+  pointer-events: none;
+}
+.planner .pl-drop-before::before {
+  bottom: calc(100% + 2px);
+}
+.planner .pl-drop-after::after {
+  top: calc(100% + 2px);
+}
+/* スマホ: ドラッグの間は、横にめくる位置合わせを止める（端へ寄せたときに、となりの列へ送れるように） */
+.planner .pl-board.pl-board-dragging {
+  scroll-snap-type: none;
+}
+/* 落とせなかったときの、わけ（しばらくすると消える） */
+.planner .pl-board-notice {
+  position: fixed;
+  left: 50%;
+  bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+  z-index: 40;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: min(92vw, 640px);
+  margin: 0;
+  padding: 10px 14px;
+  border: 1px solid var(--pl-border);
+  border-radius: 10px;
+  background: var(--pl-panel);
+  box-shadow: 0 8px 22px rgb(0 0 0 / 0.22);
+  color: var(--pl-text);
+  font-size: 13px;
+  line-height: 1.5;
+}
