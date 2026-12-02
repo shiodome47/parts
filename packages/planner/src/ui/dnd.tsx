@@ -1,8 +1,26 @@
-import { closestCenter, DndContext, KeyboardSensor, useSensor, useSensors, type DragEndEvent, type DraggableSyntheticListeners } from '@dnd-kit/core'
+import {
+  closestCenter,
+  DndContext,
+  KeyboardSensor,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+  type DraggableSyntheticListeners,
+  type KeyboardCoordinateGetter,
+} from '@dnd-kit/core'
 import { SortableContext, sortableKeyboardCoordinates, useSortable, type SortingStrategy } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { useDragSensors } from 'linkshelf'
-import type { CSSProperties, ReactNode } from 'react'
+import { createContext, useContext, type CSSProperties, type ReactNode } from 'react'
+
+/** ほかの欄からドラッグしてきた行が、入る位置（その行のすぐ上か、すぐ下か） */
+export interface DropHint {
+  id: string
+  after: boolean
+}
+
+/** 入る位置（時間軸で、ほかの欄の行に重ねているとき。行は動かないので、線で見せる） */
+export const DropHintContext = createContext<DropHint | null>(null)
 
 /**
  * ドラッグでの並べ替え。
@@ -48,6 +66,7 @@ export function SortableList({
 /** 並べ替えられる行に付けるもの（ref・見た目の動き・ドラッグの合図） */
 export function useSortableRow(id: string, disabled: boolean | { draggable: boolean; droppable: boolean } = false) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id, disabled })
+  const hint = useContext(DropHintContext)
   const style: CSSProperties = {
     transform: CSS.Translate.toString(transform),
     transition,
@@ -58,6 +77,8 @@ export function useSortableRow(id: string, disabled: boolean | { draggable: bool
     activatorRef: setActivatorNodeRef,
     style,
     isDragging,
+    /** ほかの欄から来た行が入る位置の線（行の className に足す） */
+    hintClass: hint?.id === id ? (hint.after ? ' pl-drop-after' : ' pl-drop-before') : '',
     // 行そのものをつかめるように（li の役割は list item のままにする）。
     // 並べ替えを止めているときも、行の中のチェックなどは押せるので aria-disabled は付けない
     handleProps: { ...attributes, ...rowListeners(listeners), role: undefined, 'aria-disabled': undefined },
@@ -96,6 +117,6 @@ function rowListeners(listeners: DraggableSyntheticListeners): Record<string, (e
  * まほうのランプのドラッグの合図。マウス 5px・長押し 0.25 秒は linkshelf の棚と同じ（useDragSensors）。
  * それに、キーボード（スペース → 矢印 → スペース）を足す
  */
-export function useLampSensors() {
-  return useSensors(...useDragSensors(), useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }))
+export function useLampSensors(coordinateGetter: KeyboardCoordinateGetter = sortableKeyboardCoordinates) {
+  return useSensors(...useDragSensors(), useSensor(KeyboardSensor, { coordinateGetter }))
 }

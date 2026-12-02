@@ -48,6 +48,8 @@ export function TaskRow({
   now: Date
 }) {
   const { task, label, done, faded, placedTo, from, project } = view
+  // 下ろしてきた元の名前（「今週」。元が明日・来週の欄にあれば「明日」「来週」）
+  const fromName = view.fromList ? PLACED_MARK[view.fromList] : from && from !== 'pool' ? HORIZON_NAME[from as BoardHorizon] : undefined
   // やめた（やらないことにした）もの。✓ ではなく ✕ で、取り消し線
   const canceled = done && !!task.canceled
   const { simple } = useDisplay()
@@ -87,7 +89,7 @@ export function TaskRow({
     { label: task.note ? 'メモを見る' : 'メモを書く', onSelect: () => setNoteOpen(true) },
     ...count.items,
     'separator',
-    ...(task.parentId || task.habitId ? [{ label: `${from ? HORIZON_NAME[from as BoardHorizon] ?? '元' : '元'}に戻す`, onSelect: () => apply(returnUp(data, task, now)) }] : []),
+    ...(task.parentId || task.habitId ? [{ label: `${fromName ?? '元'}に戻す`, onSelect: () => apply(returnUp(data, task, now)) }] : []),
     // やらないことにした: ✕ と取り消し線で残り、終えたものと同じく、その期間が過ぎたら列から消える（✕ を押すと取り消せる）
     ...(!done ? [{ label: 'やめる（やらないことにする）', onSelect: () => apply(cancelTask(data, task, now)) }] : []),
     { label: '消す', danger: true, onSelect: () => apply(removeTask(data, task, now)) },
@@ -98,7 +100,7 @@ export function TaskRow({
     <li
       ref={sortable.ref}
       style={sortable.style}
-      className={`pl-task pl-p-${task.priority}${faded ? ' pl-faded' : ''}${done ? ' pl-done' : ''}${canceled ? ' pl-canceled' : ''}${sortable.isDragging ? ' pl-dragging' : ''}`}
+      className={`pl-task pl-p-${task.priority}${faded ? ' pl-faded' : ''}${done ? ' pl-done' : ''}${canceled ? ' pl-canceled' : ''}${sortable.isDragging ? ' pl-dragging' : ''}${sortable.hintClass}`}
       {...sortable.handleProps}
     >
       <span className="pl-task-label">{label}</span>
@@ -134,7 +136,7 @@ export function TaskRow({
         {!renaming && (
           <span className="pl-task-meta">
             {!simple && placedTo && <span className="pl-chip">→{PLACED_MARK[placedTo]}</span>}
-            {!simple && from && from !== 'pool' && <span className="pl-chip">←{HORIZON_NAME[from as BoardHorizon]}</span>}
+            {!simple && fromName && <span className="pl-chip">←{fromName}</span>}
             {datable ? (
               <DueChip
                 variant="inline"
@@ -157,8 +159,8 @@ export function TaskRow({
           <button
             type="button"
             className="pl-row-button"
-            aria-label={`「${task.title}」を${from ? HORIZON_NAME[from as BoardHorizon] : '元'}に戻す`}
-            title={`${from ? HORIZON_NAME[from as BoardHorizon] : '元'}に戻す`}
+            aria-label={`「${task.title}」を${fromName ?? '元'}に戻す`}
+            title={`${fromName ?? '元'}に戻す`}
             onClick={() => apply(returnUp(data, task, now))}
           >
             <CornerUpLeft aria-hidden="true" />
@@ -220,14 +222,27 @@ export function TaskRow({
 const WHEN_NAME: Record<string, string> = { week: '毎週の曜日', month: '毎月の日', year: '毎年の日付・月' }
 
 /** 習慣 1 行 */
-export function HabitRow({ view, data, store, now }: { view: HabitView; data: PlannerData; store: PlannerStore; now: Date }) {
+export function HabitRow({
+  view,
+  data,
+  store,
+  now,
+  column,
+}: {
+  view: HabitView
+  data: PlannerData
+  store: PlannerStore
+  now: Date
+  /** 出している列（「その日」で自動で出している行は、同じ習慣がいくつかの列に出るので、行の id を列ごとに分ける） */
+  column?: string
+}) {
   const { habit, checked, project, faded, placedTo, auto, dueDay } = view
   const { simple } = useDisplay()
   const [renaming, setRenaming] = useState(false)
   const [noteOpen, setNoteOpen] = useState(false)
   const [dayEditing, setDayEditing] = useState(false)
   // 「その日」で自動で出しているもの（毎月の習慣を今日・今週の列に出したもの）は並べ替えない
-  const sortable = useSortableRow(auto ? `auto-${habit.id}` : habit.id, renaming || auto)
+  const sortable = useSortableRow(auto ? `auto-${column ? `${column}-` : ''}${habit.id}` : habit.id, renaming || auto)
   const titleClicks = useClickOrDouble(() => setNoteOpen(true), () => setRenaming(true))
   const apply = (c: Parameters<PlannerStore['apply']>[0]) => void store.apply(c)
   const targets = auto ? [] : habitPlaceTargets(habit)
@@ -260,7 +275,7 @@ export function HabitRow({ view, data, store, now }: { view: HabitView; data: Pl
     <li
       ref={sortable.ref}
       style={sortable.style}
-      className={`pl-habit${checked ? ' pl-done' : ''}${habit.tiers ? ' pl-habit-tiered' : ''}${levelClass(habit, checked, levelDay)}${faded ? ' pl-faded' : ''}${auto ? ' pl-habit-auto' : ''}${sortable.isDragging ? ' pl-dragging' : ''}`}
+      className={`pl-habit${checked ? ' pl-done' : ''}${habit.tiers ? ' pl-habit-tiered' : ''}${levelClass(habit, checked, levelDay)}${faded ? ' pl-faded' : ''}${auto ? ' pl-habit-auto' : ''}${sortable.isDragging ? ' pl-dragging' : ''}${sortable.hintClass}`}
       {...sortable.handleProps}
     >
       <button
