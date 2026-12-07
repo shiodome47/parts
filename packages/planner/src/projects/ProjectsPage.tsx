@@ -5,7 +5,7 @@ import { CardBoard, type CardBoardCardState } from 'linkshelf'
 import { changedProjects, projectCards, projectsInReadingOrder } from './projectCards'
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { safeLocalStore } from '../ui/storage'
-import { habitChecked } from '../core'
+import { habitChecked, whenDate } from '../core'
 import {
   childProjects,
   goalBreakdown,
@@ -40,7 +40,7 @@ import { WhenSelect } from '../ui/WhenSelect'
 import { EndedHabits, useHabitEnd } from '../ui/EndedHabits'
 import { BreakdownChip, BreakdownOf, SplitGoalDialog, jumpToProject } from './Breakdown'
 import { CountControl, useCountMenu } from '../ui/Count'
-import { useDoneDayMenu } from '../ui/DoneDay'
+import { useCheckDayMenu, useDoneDayMenu } from '../ui/DoneDay'
 import { parseRepeat, REPEAT_VALUES, repeatValue, repeatValueName, rollingChip, useRollingMenu, withRepeat } from '../ui/Rolling'
 import { levelClass, TierLine, useTiersMenu } from '../ui/Tiers'
 
@@ -553,6 +553,8 @@ function RoutineRow({ r, data, apply, now }: { r: Habit; data: PlannerData; appl
   // ◯か月ごと（前にやってから数える）: 行の印（次 3/7・〜3/7）と、間隔・前にやった日を決める小窓
   const rolling = rollingChip(r, checked, now)
   const rollingMenu = useRollingMenu(r, apply, now)
+  // チェックし忘れていたものを、前の日にできたことにする（「その日」が過ぎていれば、その日も選べる）
+  const checkDay = useCheckDayMenu(r, data, apply, now, whenDate(r, now))
   const today = useContext(TodayContext)?.habits.has(r.id)
   // 行をつかんでドラッグで並べ替える（マウスは少し動かすと、指は長押しで）
   const row = useSortableRow(r.id)
@@ -633,6 +635,8 @@ function RoutineRow({ r, data, apply, now }: { r: Habit; data: PlannerData; appl
           { label: r.note ? 'メモを見る' : 'メモを書く', onSelect: () => opener.note?.() },
           ...rollingMenu.items,
           tiers.item,
+          'separator',
+          ...checkDay.items,
           end.items[0],
           'separator',
           end.items[1],
@@ -641,6 +645,7 @@ function RoutineRow({ r, data, apply, now }: { r: Habit; data: PlannerData; appl
       {end.dialogs}
       {tiers.dialog}
       {rollingMenu.dialog}
+      {checkDay.dialog}
     </li>
   )
 }

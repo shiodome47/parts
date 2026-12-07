@@ -34,7 +34,7 @@ import { isMonthOnly, whenLabel } from '../core'
 import { NoteDialog, useClickOrDouble } from './NoteDialog'
 import { useHabitEnd } from './EndedHabits'
 import { CountControl, useCountMenu } from './Count'
-import { useDoneDayMenu } from './DoneDay'
+import { useCheckDayMenu, useDoneDayMenu } from './DoneDay'
 import { rollingChip, useRollingMenu } from './Rolling'
 
 /** やること 1 行（番号・丸いチェック・名前・下ろすボタン・…） */
@@ -258,6 +258,8 @@ export function HabitRow({
   const rolling = rollingChip(habit, checked, now)
   const rollingMenu = useRollingMenu(habit, apply, now)
   const when = rolling ? undefined : whenLabel(habit)
+  // チェックし忘れていたものを、前の日にできたことにする（… のメニューと小窓。「その日」が過ぎていれば、その日も選べる）
+  const checkDay = useCheckDayMenu(habit, data, apply, now, dueDay)
   // 卒業・お休みにする／完全に消す（と、その小窓）
   const end = useHabitEnd(habit, data, apply)
   // 3 段階（低・中・上）。「その日」で出している前・次の期間の分は、その期間のチェックの段階
@@ -357,6 +359,8 @@ export function HabitRow({
             : []),
           ...rollingMenu.items,
           tiers.item,
+          'separator',
+          ...checkDay.items,
           { label: 'やることに移す（1 回で終わるもの）', onSelect: () => apply(habitToTask(data, habit, now)) },
           end.items[0],
           'separator',
@@ -366,6 +370,7 @@ export function HabitRow({
       {end.dialogs}
       {tiers.dialog}
       {rollingMenu.dialog}
+      {checkDay.dialog}
       <NoteDialog
         open={noteOpen}
         title={habit.title}
