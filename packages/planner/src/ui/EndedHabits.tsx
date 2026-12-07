@@ -1,6 +1,6 @@
 import { GraduationCap, Moon } from 'lucide-react'
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
-import { dayKey, dueLabel } from '../core'
+import { dayKey, dueLabel, isRolling } from '../core'
 import { endHabit, habitRecord, removeHabit, resumeHabit } from '../core'
 import type { Habit, HabitEnd, Period, PlannerData } from '../core'
 import type { PlannerStore } from './types'
@@ -192,7 +192,8 @@ function EndedHabitRow({ habit, data, apply, now }: { habit: Habit; data: Planne
   const Icon = graduated ? GraduationCap : Moon
   const project = habit.projectId ? data.projects.find((p) => p.id === habit.projectId) : undefined
   const record = habitRecord(habit, now)
-  const unit = UNIT[habit.period]
+  // ◯か月ごとは、回で数える（3 か月に 1 回できていれば、1 回）
+  const unit = isRolling(habit) ? { name: '回', count: '回' } : UNIT[habit.period]
   const range = `${dueLabel(dayKey(record.start), now)}〜${record.end ? dueLabel(dayKey(record.end), now) : ''}`
   const t = () => new Date().toISOString()
   return (

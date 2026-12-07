@@ -5,8 +5,7 @@ import { CardBoard, type CardBoardCardState } from 'linkshelf'
 import { changedProjects, projectCards, projectsInReadingOrder } from './projectCards'
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { safeLocalStore } from '../ui/storage'
-import { inSamePeriod } from '../core'
-import { PERIOD_NAME } from '../core'
+import { habitChecked } from '../core'
 import {
   childProjects,
   goalBreakdown,
@@ -42,6 +41,7 @@ import { EndedHabits, useHabitEnd } from '../ui/EndedHabits'
 import { BreakdownChip, BreakdownOf, SplitGoalDialog, jumpToProject } from './Breakdown'
 import { CountControl, useCountMenu } from '../ui/Count'
 import { useDoneDayMenu } from '../ui/DoneDay'
+import { parseRepeat, REPEAT_VALUES, repeatValue, repeatValueName, rollingChip, useRollingMenu, withRepeat } from '../ui/Rolling'
 import { levelClass, TierLine, useTiersMenu } from '../ui/Tiers'
 
 const PERIODS: Period[] = ['day', 'week', 'month', 'year']
@@ -438,7 +438,8 @@ function ProjectBody({
       // 残せなくても、選ぶこと自体はできる
     }
   }
-  const [period, setPeriod] = useState<Period>('day')
+  // 足すルーチン目標のくり返し（毎日 day … ◯か月ごと month:3 …）
+  const [period, setPeriod] = useState('day')
   /** 各行の「メモを開く」「名前を変える」（… のメニューから呼ぶ） */
   const openers: Record<string, { note: () => void; rename: () => void }> = {}
 
@@ -526,12 +527,12 @@ function ProjectBody({
           <AddInput
             placeholder="＋ ルーチン目標を足す"
             label={`${project.name}のルーチン目標を足す`}
-            onAdd={(title) => apply({ habits: [newHabit(data, { title, period, projectId: project.id }, now)] })}
+            onAdd={(title) => apply({ habits: [newHabit(data, { title, ...parseRepeat(period), projectId: project.id }, now)] })}
           />
-          <select className="pl-select" value={period} onChange={(e) => setPeriod(e.target.value as Period)} aria-label="足すルーチン目標のくり返し">
-            {PERIODS.map((p) => (
-              <option key={p} value={p}>
-                {PERIOD_NAME[p]}
+          <select className="pl-select" value={period} onChange={(e) => setPeriod(e.target.value)} aria-label="足すルーチン目標のくり返し">
+            {REPEAT_VALUES.map((v) => (
+              <option key={v} value={v}>
+                {repeatValueName(v)}
               </option>
             ))}
           </select>
@@ -548,7 +549,10 @@ function RoutineRow({ r, data, apply, now }: { r: Habit; data: PlannerData; appl
   const opener: { note?: () => void; rename?: () => void } = {}
   // 卒業・お休みにする／完全に消す（と、その小窓）
   const end = useHabitEnd(r, data, apply)
-  const checked = inSamePeriod(r.period, r.checkedAt, now)
+  const checked = habitChecked(r, now)
+  // ◯か月ごと（前にやってから数える）: 行の印（次 3/7・〜3/7）と、間隔・前にやった日を決める小窓
+  const rolling = rollingChip(r, checked, now)
+  const rollingMenu = useRollingMenu(r, apply, now)
   const today = useContext(TodayContext)?.habits.has(r.id)
   // 行をつかんでドラッグで並べ替える（マウスは少し動かすと、指は長押しで）
   const row = useSortableRow(r.id)
@@ -598,20 +602,28 @@ function RoutineRow({ r, data, apply, now }: { r: Habit; data: PlannerData; appl
           title
         )}
         <span className="pl-routine-when">
+          {/* くり返し（毎日・毎週・毎月・2か月ごと・3か月ごと…・毎年）。◯か月ごとは、前にやってから数える */}
           <select
             className="pl-select"
-            value={r.period}
+            value={repeatValue(r)}
             aria-label={`「${r.title}」のくり返し`}
-            onChange={(e) => apply({ habits: [{ ...r, period: e.target.value as Period, updatedAt: t() }] })}
+            onChange={(e) => apply({ habits: [withRepeat(r, e.target.value, new Date())] })}
           >
-            {PERIODS.map((p) => (
-              <option key={p} value={p}>
-                {PERIOD_NAME[p]}
+            {REPEAT_VALUES.map((v) => (
+              <option key={v} value={v}>
+                {repeatValueName(v)}
               </option>
             ))}
           </select>
-          {/* 毎週は曜日・毎月は日（第2水曜 など）・毎年は月と日を決められる。決めると、その日が近いときに時間軸の短い列にも出る */}
-          {r.period !== 'day' && <WhenSelect className="pl-select pl-select-day" habit={r} onChange={(next) => apply({ habits: [next] })} />}
+          {rolling ? (
+            // ◯か月ごと: 次の期日（押すと、間隔・前にやった日を決める小窓）
+            <button type="button" className={`pl-select pl-rolling-chip${rolling.over ? ' pl-day-over' : ''}`} title={rolling.title} onClick={rollingMenu.open}>
+              {rolling.text === repeatValueName(repeatValue(r)) ? '前にやった日…' : rolling.text}
+            </button>
+          ) : (
+            // 毎週は曜日・毎月は日（第2水曜 など）・毎年は月と日を決められる。決めると、その日が近いときに時間軸の短い列にも出る
+            r.period !== 'day' && <WhenSelect className="pl-select pl-select-day" habit={r} onChange={(next) => apply({ habits: [next] })} />
+          )}
         </span>
       </div>
       <Menu
@@ -619,6 +631,7 @@ function RoutineRow({ r, data, apply, now }: { r: Habit; data: PlannerData; appl
         items={[
           { label: '名前を変える', onSelect: () => opener.rename?.() },
           { label: r.note ? 'メモを見る' : 'メモを書く', onSelect: () => opener.note?.() },
+          ...rollingMenu.items,
           tiers.item,
           end.items[0],
           'separator',
@@ -627,6 +640,7 @@ function RoutineRow({ r, data, apply, now }: { r: Habit; data: PlannerData; appl
       />
       {end.dialogs}
       {tiers.dialog}
+      {rollingMenu.dialog}
     </li>
   )
 }

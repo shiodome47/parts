@@ -1125,6 +1125,51 @@
 .planner .pl-day-over {
   color: var(--pl-warning);
 }
+/* ◯か月ごとの印（次 3/7・〜3/7）。押すと、間隔・前にやった日を決める小窓。
+   時間軸の行はせまいので、枠は付けない（点線の下線で、押せることを見せる） */
+.planner .pl-day-button {
+  margin: 0;
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 10.5px;
+  line-height: 1.5;
+  text-decoration: underline dotted;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.planner .pl-day-button:hover {
+  color: var(--pl-text);
+}
+.planner .pl-day-button.pl-day-over,
+.planner .pl-day-button.pl-day-over:hover {
+  color: var(--pl-warning);
+}
+/* プロジェクトの行: ◯か月ごとの、次の期日（くり返しの欄のとなり。押すと小窓） */
+.planner .pl-rolling-chip {
+  cursor: pointer;
+  white-space: nowrap;
+}
+.planner .pl-rolling-chip.pl-day-over {
+  border-color: color-mix(in srgb, var(--pl-warning) 55%, var(--pl-border));
+  color: var(--pl-warning);
+}
+/* ─── ◯か月ごと: 間隔・前にやった日を決める小窓 ─── */
+.planner .pl-rolling-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.planner .pl-rolling-choice-on {
+  border-color: var(--pl-accent);
+  background: color-mix(in srgb, var(--pl-accent) 14%, transparent);
+  color: var(--pl-text);
+  font-weight: 600;
+}
+.planner .pl-rolling-preview {
+  margin: 0;
+}
 /* 「その日」で今日・今週の列に自動で出ている毎月の習慣 */
 .planner .pl-habit-auto .pl-square {
   border-style: dashed;

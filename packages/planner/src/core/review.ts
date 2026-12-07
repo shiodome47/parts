@@ -1,5 +1,6 @@
 import { addDays, dayKey, periodKey } from './period'
 import { effectiveHorizon, HABIT_HISTORY_LIMIT } from './logic'
+import { isRolling } from './when'
 import type { Habit, HabitLevel, Horizon, PlannerData, Project, Task } from './types'
 
 /**
@@ -120,7 +121,9 @@ export function habitRecord(habit: Habit, now: Date): HabitRecord {
   // 最後の期間は、まだ途中（または途中で終えた）なので、できたときだけ数える
   const lastPeriod = periodKey(habit.period, last)
   if (!done.has(lastPeriod)) all.delete(lastPeriod)
-  return { start: new Date(y, m - 1, d), ...(endAt ? { end: endAt } : {}), done: done.size, total: all.size }
+  // ◯か月ごとは、every か月に 1 回できていればよいので、期間の数を every で割る（できた数より少なくはしない）
+  const total = isRolling(habit) ? Math.max(done.size, Math.ceil(all.size / habit.every!)) : all.size
+  return { start: new Date(y, m - 1, d), ...(endAt ? { end: endAt } : {}), done: done.size, total }
 }
 
 /** 続いている日数（毎日の習慣だけ。今日まだなら昨日から数える） */
