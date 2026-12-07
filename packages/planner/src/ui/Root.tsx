@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { DisplayContext } from './display'
+import { NoticeHost } from './notice'
 
 export interface PlannerViewProps {
   /** 説明の文字を減らした「すっきり表示」 */
@@ -14,7 +15,8 @@ export function PlannerRoot({ simple = false, theme = 'system', className, child
   return (
     <DisplayContext.Provider value={{ simple }}>
       <div className={['planner', simple ? 'pl-simple' : '', className ?? ''].filter(Boolean).join(' ')} data-theme={theme}>
-        {children}
+        {/* 下に出す知らせ（ドラッグで落とせなかったわけ・前の日に終えたことにした、など） */}
+        <NoticeHost>{children}</NoticeHost>
       </div>
     </DisplayContext.Provider>
   )

@@ -1179,6 +1179,56 @@ export function finishOnDay(data: PlannerData, task: Task, day: Date, now: Date)
 }
 
 /**
+ * やることの「終えた日」を決める（チェックし忘れていたものを、前の日に終えたことにする）。
+ * - まだのもの: その日に終えたことにする（finishOnDay と同じ。今日なら今の時刻、過ぎた日ならその日の正午）
+ * - もう終えたもの: 終えた日を、その日に変える（いったん取り消して、その日に終え直す。習慣のチェックも合わせる）
+ * - やめたもの・先の日（明日より先）は、何もしない
+ * 時間軸では、終えたものは、その列の今の期間に終えたものだけを見せるので、
+ * 今日の列のものを前の日に終えたことにすると、列から消える（振り返りでは、その日に出る）
+ */
+export function setDoneDay(data: PlannerData, task: Task, day: Date, now: Date): Changes {
+  if (task.canceled || dayKey(day) > dayKey(now)) return {}
+  if (!task.doneAt) return finishOnDay(data, task, day, now)
+  if (dayKey(new Date(task.doneAt)) === dayKey(day)) return {}
+  const undone = toggleDone(data, task, now)
+  const next = applyChanges(data, undone)
+  const again = next.tasks.find((t) => t.id === task.id)
+  if (!again) return {}
+  const redone = finishOnDay(next, again, day, now)
+  // 後ろ（終え直したほう）を優先して合わせる
+  const tasks = mergeById(undone.tasks ?? [], redone.tasks)
+  const habits = mergeById(undone.habits ?? [], redone.habits)
+  return { tasks, ...(habits.length ? { habits } : {}) }
+}
+
+/**
+ * 変更を、元に戻す変更（「取り消す」のため）。data は、変更を当てる前のデータ。
+ * 書き換えたものは前の形に戻し、足したものは消し、消したものは戻す（updatedAt は今にする。同期で、戻したほうが新しくなるように）
+ */
+export function undoChanges(data: PlannerData, c: Changes, now: Date): Changes {
+  const t = iso(now)
+  const back = <T extends { id: string; updatedAt: string }>(list: T[], puts: T[] = [], dels: string[] = []) => {
+    const before = new Map(list.map((x) => [x.id, x]))
+    const ids = [...new Set([...puts.map((x) => x.id), ...dels])]
+    return {
+      put: ids.filter((id) => before.has(id)).map((id) => ({ ...before.get(id)!, updatedAt: t })),
+      del: ids.filter((id) => !before.has(id)),
+    }
+  }
+  const tasks = back(data.tasks, c.tasks, c.deleteTaskIds)
+  const habits = back(data.habits, c.habits, c.deleteHabitIds)
+  const projects = back(data.projects, c.projects, c.deleteProjectIds)
+  return {
+    ...(tasks.put.length ? { tasks: tasks.put } : {}),
+    ...(habits.put.length ? { habits: habits.put } : {}),
+    ...(projects.put.length ? { projects: projects.put } : {}),
+    ...(tasks.del.length ? { deleteTaskIds: tasks.del } : {}),
+    ...(habits.del.length ? { deleteHabitIds: habits.del } : {}),
+    ...(projects.del.length ? { deleteProjectIds: projects.del } : {}),
+  }
+}
+
+/**
  * 今日の列のやることを、明日にまわす（明日の欄へ）。
  * 日付のあるものは日付を明日に、それ以外は「明日の分」にする
  */

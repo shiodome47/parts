@@ -53,6 +53,7 @@ function App() {
 - 小窓（メモ・回数・3 段階など）は、Esc か、外側を押すと閉じます。外側で閉じるのは、**外側で押し始めて外側で離したときだけ**です（中の文字をドラッグで選んでいて、マウスが小窓の外に出ても閉じない）。メモは、**書きかけがある間は、外側・Esc では閉じません**（「書きかけがあります」と出る。「保存」「やめる」「×」で閉じる）
 - プロジェクトの終えた期日目標は、一番下の **「終えた目標（n）」** にたたみます（はじめは閉じている。新しく終えた順。開けば見られ、チェックを外せば上へ戻る）。細かいステップを足していっても、カードが終えたもので埋まりません
 - **やめる（やらないことにする）**: やること・期日目標の … →「やめる（やらないことにする）」。✓ ではなく灰色の ✕ と取り消し線になり、終えたものと同じく、その期間が過ぎたら列から消える（プロジェクトでは「終えた・やめた目標」にたたむ）。✕ を押すと取り消せる。下ろした先でやめると、元もやめたことになる（終えるときと同じ）。習慣から下ろしたものをやめても、習慣のチェックは付かず、習慣の行は薄くならない（もう一度下ろせる）。振り返りでは「やったこと」に入れず、目標の中身の進み具合（2/5）にも数えない
+- **前の日に終えたことにする**（0.11.0 から。チェックし忘れていたものを、やった日で終える）: やること・期日目標の … から。期日が過ぎているものは「12/5（土）に終えた（期日の日）」で 1 回。「前の日に終えたことにする…」は、昨日・おととい・期日の日・ほかの日（カレンダー。今日より先は選べない）を選ぶ小窓。もう終えたものは「終えた日を変える…」。前の日にすると、今日の列からは消え、振り返りではその日に出る（時間軸は、その列の今の期間に終えたものだけを見せるので）。下に知らせが出て、**「取り消す」で戻せる**。下ろしたものなら元も、習慣から下ろしたものなら習慣のチェックも、その日に付く
 - 時間軸は、スマホの幅では列を横にすべらせ、上の帯から列を選べます。プロジェクトは、画面の幅に合わせて段組みになり、カードをドラッグで並べ替えられます（キーボードでも）
 
 ### ドラッグで、ほかの欄へ移す（列をまたぐ・明日・来週）
@@ -200,7 +201,7 @@ data = applyChanges(data, toggleDone(data, data.tasks[0], now))
 | 分類 | 関数 |
 |---|---|
 | 時間軸 | `buildColumns(data, now)` 列ごとの表示（やること・習慣・明日の欄・来週の欄）／`todayMarks(data, now)` 今日のもの（習慣・やることと、済んだか）／`horizonForDue(due, now)` 期日から列／`effectiveHorizon(task, now)`／`emptyPriorityGaps(present)` 空の優先度を、並びのどこに出すか（ドラッグの落とし先）／`taskList(task, now)` やることが、いま出ている欄（today・tomorrow・week・nextweek・month・year・life）／`TASK_LISTS` 欄の並び／`listColumn(list)` 欄のある列 |
-| やること | `newTask` `toggleDone` `placeDown`（今日やる、などで下ろす）`returnUp` `moveTo` `moveStep` `setPriority` `setDue` `removeTask` `reorderTasks` `postponeToTomorrow` `bringToToday` `cancelTask`（やめる。取り消しは `toggleDone`）／`dropTask(data, task, list, { overId, after, priority }, now)` ドラッグで、ほかの欄へ落とす（移す・下ろし直す・元に戻す・下ろす、を見分ける）／`taskDropBlock(data, task, list, now)` 落とせないわけ（`done`・`dated`・`habit`。落とせるなら undefined）／`taskDropTargets(data, task, now)` 落とせる欄 |
+| やること | `newTask` `toggleDone` `placeDown`（今日やる、などで下ろす）`returnUp` `moveTo` `moveStep` `setPriority` `setDue` `removeTask` `reorderTasks` `postponeToTomorrow` `bringToToday` `cancelTask`（やめる。取り消しは `toggleDone`）／`setDoneDay(data, task, day, now)` 終えた日を決める（まだのものは、その日に終えたことにする。終えたものは、終えた日を変える。先の日・やめたものは何もしない）／`dropTask(data, task, list, { overId, after, priority }, now)` ドラッグで、ほかの欄へ落とす（移す・下ろし直す・元に戻す・下ろす、を見分ける）／`taskDropBlock(data, task, list, now)` 落とせないわけ（`done`・`dated`・`habit`。落とせるなら undefined）／`taskDropTargets(data, task, now)` 落とせる欄 |
 | 習慣 | `newHabit` `toggleHabit` `toggleHabitAll` `checkHabitFor`（時間軸の行のチェック。週・月の変わり目の「その日」は、その日の期間に付ける）`placeHabitDown` `habitToTask` `removeHabit`（下ろした先のまだのものも消す）`reorderHabits` `reorderRoutine`（プロジェクトのルーチン目標の並べ替え）`moveHabitToProject`（ほかのプロジェクトへ移す・外す。下ろした先のまだのやることもそろえる）`moveHabitToPeriod(data, habit, period, ids, { overId, after, projectId }, now)`（ドラッグで、ほかの期間の列へ移す） |
 | 習慣を終える | `endHabit(data, habit, 'graduated' \| 'paused', ひとこと, now)` 卒業・お休み（終えた習慣なら、終え方とひとことだけ変える）／`resumeHabit(data, habit, now)` また始める／`endedHabits(habits)` 終えた習慣を新しい順に。`buildColumns` の列は、終えた習慣を `habits` に入れず `ended` に入れる |
 | くり返しの「その日」 | 毎月: `withDay(habit, 20 \| 'end' \| 'w2-3' \| 'wL-5')`／毎週・毎年: `withWhen(habit, 3 \| '12-06' \| '12')`／`whenLabel` `whenDate` `monthDayDate` |
@@ -210,7 +211,7 @@ data = applyChanges(data, toggleDone(data, data.tasks[0], now))
 | 目標を細かく分ける | `splitGoal(data, goal, name, now)` 中身のプロジェクトを作る／`linkGoal(data, goal, project, now)` 今あるものをつなぐ／`unlinkGoal(project, now)`／`goalBreakdown(data, goal)` 中身と進み具合／`breakdownOf(data, project)` どの目標の中身か／`linkableProjects(data, goal)` つなげるもの |
 | 振り返り | `doneOn(data, day, now)` その日に済ませたこと（やめたものは入れない）／`canceledOn(data, day, now)` その日にやめたこと／`streak(habit, now)` 続いた日数／`toggleHabitOnDay` `finishOnDay`（過ぎた日に付け直す）／`habitActiveOn(habit, day)` その日に続けていたか（始める前・終えたあと・休んでいた間は数えない。「毎日 3/4」の分母に使う）／`habitRecord(habit, now)` 始めてから終えるまでの、できた数と期間の数 |
 | 日付 | `dayKey` `weekKey` `weekStart` `addDays` `periodLabel` `dueLabel` `shortDueLabel` |
-| 当てる | `applyChanges(data, changes)` ／ `mergeById(list, puts, deleteIds)` |
+| 当てる・取り消す | `applyChanges(data, changes)` ／ `mergeById(list, puts, deleteIds)` ／ `undoChanges(data, changes, now)` 変更を元に戻す変更（data は、当てる前のデータ。「取り消す」のため） |
 
 画面の言葉（`HORIZON_NAME`・`PRIORITY_NAME`・`PERIOD_NAME` など）は日本語です。
 

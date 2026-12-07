@@ -31,6 +31,7 @@ import { GROUP_DROP, groupHabits, habitDropChanges, type HabitGroup } from './ha
 import type { HabitView } from '../core'
 import { JumpBar, scrollToElement } from '../ui/JumpBar'
 import { EndedHabits } from '../ui/EndedHabits'
+import { useNotice } from '../ui/notice'
 
 /** 広げている列（この端末だけに覚えておく） */
 const WIDE_KEY = 'planner:wideColumn'
@@ -91,13 +92,8 @@ export function Board({ data, store, now }: { data: PlannerData; store: PlannerS
   const columns = useMemo(() => buildColumns(data, now), [data, now])
   const boardRef = useRef<HTMLDivElement>(null)
   const [openGroups, toggleGroup] = useOpenGroups()
-  // ドラッグで落とせなかったときの、わけ（しばらくすると消える）
-  const [notice, setNotice] = useState<string | null>(null)
-  useEffect(() => {
-    if (!notice) return
-    const timer = setTimeout(() => setNotice(null), 6000)
-    return () => clearTimeout(timer)
-  }, [notice])
+  // ドラッグで落とせなかったときの、わけ（下に、しばらく出す）
+  const notify = useNotice()
 
   /** その欄に並んでいるやること（画面の順） */
   const taskViews = (list: PlaceTarget): TaskView[] => {
@@ -123,8 +119,8 @@ export function Board({ data, store, now }: { data: PlannerData; store: PlannerS
       return
     }
     const block = taskDropBlock(data, task, list, now)
-    if (block) return setNotice(BLOCK_TEXT[block] || null)
-    setNotice(null)
+    if (block) return notify(BLOCK_TEXT[block] ? { text: BLOCK_TEXT[block] } : null)
+    notify(null)
     void store.apply(
       dropTask(
         data,
@@ -226,7 +222,7 @@ export function Board({ data, store, now }: { data: PlannerData; store: PlannerS
           scrollToElement(boardRef.current?.querySelector(`[data-horizon="${h}"]`), true)
         }}
       />
-      <BoardDnd targetsOf={targetsOf} onStart={() => setNotice(null)} onDrop={(drop) => (drop.kind === 'task' ? dropTaskRow(drop) : dropHabitRow(drop))} ghost={ghost}>
+      <BoardDnd targetsOf={targetsOf} onStart={() => notify(null)} onDrop={(drop) => (drop.kind === 'task' ? dropTaskRow(drop) : dropHabitRow(drop))} ghost={ghost}>
         <BoardGrid
           boardRef={boardRef}
           // PC: 広げた列だけ 2 倍の幅に（スマホでは CSS で横に並べてめくるので、これは効かない）
@@ -252,11 +248,6 @@ export function Board({ data, store, now }: { data: PlannerData; store: PlannerS
         ))}
         </BoardGrid>
       </BoardDnd>
-      {notice && (
-        <p className="pl-board-notice" role="status">
-          {notice}
-        </p>
-      )}
     </>
   )
 }
