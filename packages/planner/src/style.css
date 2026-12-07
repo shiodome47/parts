@@ -2163,8 +2163,11 @@
 .planner .pl-board.pl-board-dragging {
   scroll-snap-type: none;
 }
-/* 落とせなかったときの、わけ（しばらくすると消える） */
+/* 下に出す知らせ（落とせなかったわけ・前の日に終えたことにした、など。しばらくすると消える） */
 .planner .pl-board-notice {
+  display: flex;
+  align-items: center;
+  gap: 12px;
   position: fixed;
   left: 50%;
   bottom: calc(20px + env(safe-area-inset-bottom, 0px));
@@ -2181,4 +2184,36 @@
   color: var(--pl-text);
   font-size: 13px;
   line-height: 1.5;
+}
+.planner .pl-board-notice .pl-notice-undo {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+/* ─── 終えた日を選ぶ小窓（前の日に終えたことにする） ─── */
+.planner .pl-doneday-quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.planner .pl-doneday-quick .pl-button {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.planner .pl-doneday-name {
+  color: var(--pl-muted);
+  font-size: 12px;
+}
+.planner .pl-doneday-other {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+}
+.planner .pl-doneday-label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--pl-muted);
+  font-size: 12px;
 }

@@ -41,6 +41,7 @@ import { WhenSelect } from '../ui/WhenSelect'
 import { EndedHabits, useHabitEnd } from '../ui/EndedHabits'
 import { BreakdownChip, BreakdownOf, SplitGoalDialog, jumpToProject } from './Breakdown'
 import { CountControl, useCountMenu } from '../ui/Count'
+import { useDoneDayMenu } from '../ui/DoneDay'
 import { levelClass, TierLine, useTiersMenu } from '../ui/Tiers'
 
 const PERIODS: Period[] = ['day', 'week', 'month', 'year']
@@ -649,6 +650,8 @@ function GoalRow({
   const inner = goalBreakdown(data, g)
   // 回数の目標（30/100 回 ＋1）のメニューと小窓
   const count = useCountMenu(g, data, apply)
+  // チェックし忘れていたものを、前の日に終えたことにする
+  const doneDay = useDoneDayMenu(g, data, apply, now)
   const today = useContext(TodayContext)?.tasks.has(g.id)
   const title = (
     <NoteTitle
@@ -719,6 +722,7 @@ function GoalRow({
                       ]
                     : [{ label: '細かく分ける…', onSelect: () => setSplitting(true) }]),
                   'separator',
+                  ...doneDay.items,
                   // やらないことにした: ✕ と取り消し線で「終えた目標」にたたまれる（✕ を押すと取り消せる）
                   ...(!g.doneAt ? [{ label: 'やめる（やらないことにする）', onSelect: () => apply(cancelTask(data, g, now)) }] : []),
                   { label: '消す', danger: true, onSelect: () => apply(removeTask(data, g, now)) },
@@ -726,6 +730,7 @@ function GoalRow({
               />
               {splitting && <SplitGoalDialog goal={g} data={data} apply={apply} onClose={() => setSplitting(false)} />}
               {count.dialog}
+              {doneDay.dialog}
             </li>
   )
 }

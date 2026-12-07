@@ -34,6 +34,7 @@ import { isMonthOnly, whenLabel } from '../core'
 import { NoteDialog, useClickOrDouble } from './NoteDialog'
 import { useHabitEnd } from './EndedHabits'
 import { CountControl, useCountMenu } from './Count'
+import { useDoneDayMenu } from './DoneDay'
 
 /** やること 1 行（番号・丸いチェック・名前・下ろすボタン・…） */
 export function TaskRow({
@@ -65,6 +66,8 @@ export function TaskRow({
   const apply = (c: Parameters<PlannerStore['apply']>[0]) => void store.apply(c)
   // 回数の目標（30/100 回 ＋1）のメニューと小窓
   const count = useCountMenu(task, data, apply)
+  // チェックし忘れていたものを、前の日に終えたことにする（… のメニューと小窓）
+  const doneDay = useDoneDayMenu(task, data, apply, now)
   // 今日の列: 今日の分は「明日へ」、明日の欄のものは「今日へ」
   const inToday = view.horizon === 'today' && !done && !faded
   const forTomorrow = inToday && isForTomorrow(task, now)
@@ -90,6 +93,7 @@ export function TaskRow({
     ...count.items,
     'separator',
     ...(task.parentId || task.habitId ? [{ label: `${fromName ?? '元'}に戻す`, onSelect: () => apply(returnUp(data, task, now)) }] : []),
+    ...doneDay.items,
     // やらないことにした: ✕ と取り消し線で残り、終えたものと同じく、その期間が過ぎたら列から消える（✕ を押すと取り消せる）
     ...(!done ? [{ label: 'やめる（やらないことにする）', onSelect: () => apply(cancelTask(data, task, now)) }] : []),
     { label: '消す', danger: true, onSelect: () => apply(removeTask(data, task, now)) },
@@ -214,6 +218,7 @@ export function TaskRow({
         }}
       />
       {count.dialog}
+      {doneDay.dialog}
     </li>
   )
 }
