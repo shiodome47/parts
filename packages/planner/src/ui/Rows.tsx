@@ -35,6 +35,7 @@ import { NoteDialog, useClickOrDouble } from './NoteDialog'
 import { useHabitEnd } from './EndedHabits'
 import { CountControl, useCountMenu } from './Count'
 import { useDoneDayMenu } from './DoneDay'
+import { rollingChip, useRollingMenu } from './Rolling'
 
 /** やること 1 行（番号・丸いチェック・名前・下ろすボタン・…） */
 export function TaskRow({
@@ -253,7 +254,10 @@ export function HabitRow({
   const targets = auto ? [] : habitPlaceTargets(habit)
   const quick = auto ? undefined : quickTarget(periodHorizon(habit.period))
   const overdue = auto && dueDay && !isMonthOnly(habit) && dayKey(dueDay) < dayKey(now)
-  const when = whenLabel(habit)
+  // ◯か月ごと（前にやってから数える）: 行の印（次 3/7・〜3/7）と、間隔・前にやった日を決める小窓
+  const rolling = rollingChip(habit, checked, now)
+  const rollingMenu = useRollingMenu(habit, apply, now)
+  const when = rolling ? undefined : whenLabel(habit)
   // 卒業・お休みにする／完全に消す（と、その小窓）
   const end = useHabitEnd(habit, data, apply)
   // 3 段階（低・中・上）。「その日」で出している前・次の期間の分は、その期間のチェックの段階
@@ -314,6 +318,11 @@ export function HabitRow({
             if (habit.period !== 'year') setDayEditing(false)
           }}
         />
+      ) : rolling ? (
+        // 押すと、間隔・前にやった日を決める小窓
+        <button type="button" className={`pl-day pl-day-button${rolling.over ? ' pl-day-over' : ''}`} title={rolling.title} onClick={rollingMenu.open}>
+          {rolling.text}
+        </button>
       ) : (
         when && (
           <span
@@ -342,7 +351,11 @@ export function HabitRow({
           ...(targets.length ? ['separator' as const] : []),
           { label: '名前を変える', onSelect: () => setRenaming(true) },
           { label: habit.note ? 'メモを見る' : 'メモを書く', onSelect: () => setNoteOpen(true) },
-          ...(habit.period !== 'day' ? [{ label: when ? `${WHEN_NAME[habit.period]}を変える（${when}）` : `${WHEN_NAME[habit.period]}を決める`, onSelect: () => setDayEditing(true) }] : []),
+          // ◯か月ごとは、前にやった日から数えるので、毎月の日は決めない
+          ...(habit.period !== 'day' && !rolling
+            ? [{ label: when ? `${WHEN_NAME[habit.period]}を変える（${when}）` : `${WHEN_NAME[habit.period]}を決める`, onSelect: () => setDayEditing(true) }]
+            : []),
+          ...rollingMenu.items,
           tiers.item,
           { label: 'やることに移す（1 回で終わるもの）', onSelect: () => apply(habitToTask(data, habit, now)) },
           end.items[0],
@@ -352,6 +365,7 @@ export function HabitRow({
       />
       {end.dialogs}
       {tiers.dialog}
+      {rollingMenu.dialog}
       <NoteDialog
         open={noteOpen}
         title={habit.title}

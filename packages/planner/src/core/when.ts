@@ -8,6 +8,59 @@ import type { BoardHorizon, Habit } from './types'
 
 const WEEKDAYS = ['日', '月', '火', '水', '木', '金', '土']
 
+// ─── ◯か月ごと（前にやってから数える） ─────────────────────────
+
+/** 「◯か月ごと」に選べる間隔（月） */
+export const EVERY_MONTHS = [2, 3, 4, 6] as const
+
+/** 「◯か月ごと」の習慣か（毎月の習慣に、2 以上の間隔 every を付けたもの。前にやってから数える） */
+export function isRolling(h: Habit): boolean {
+  return h.period === 'month' && typeof h.every === 'number' && Number.isInteger(h.every) && h.every >= 2 && h.every <= 24
+}
+
+/** その日から n か月後（同じ日が無い月は、月末に寄せる） */
+function addMonths(d: Date, n: number): Date {
+  const first = new Date(d.getFullYear(), d.getMonth() + n, 1)
+  const last = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate()
+  return new Date(first.getFullYear(), first.getMonth(), Math.min(d.getDate(), last))
+}
+
+/** 前にやった日（いちばん新しいチェックの日。まだ 1 回もやっていなければ undefined） */
+export function rollingLast(h: Habit): Date | undefined {
+  const days = (h.history ?? []).filter((d) => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d))
+  const at = h.checkedAt ? new Date(h.checkedAt) : undefined
+  if (at && !Number.isNaN(at.getTime())) days.push(dayKey(at))
+  const last = days.sort().pop()
+  return last ? dayDate(last) : undefined
+}
+
+/** 次の期日（前にやった日から every か月後。「◯か月ごと」でない・まだ 1 回もやっていなければ undefined） */
+export function rollingDue(h: Habit): Date | undefined {
+  const last = isRolling(h) ? rollingLast(h) : undefined
+  return last ? addMonths(last, h.every!) : undefined
+}
+
+/** また「まだ」に戻る日（期日の 1 か月前 = 前にやった日から every − 1 か月後） */
+export function rollingOpenFrom(h: Habit): Date | undefined {
+  const last = isRolling(h) ? rollingLast(h) : undefined
+  return last ? addMonths(last, h.every! - 1) : undefined
+}
+
+/**
+ * 習慣が、今、済みか。
+ * - 毎日・毎週・毎月・毎年: 今の期間（今日・今週・今月・今年）にチェックしたか
+ * - ◯か月ごと: 前にやってから、まだ「まだ」に戻る日（期日の 1 か月前）になっていないか
+ */
+export function habitChecked(h: Habit, now: Date): boolean {
+  if (!isRolling(h)) {
+    if (!h.checkedAt) return false
+    const at = new Date(h.checkedAt)
+    return !Number.isNaN(at.getTime()) && periodKey(h.period, at) === periodKey(h.period, now)
+  }
+  const from = rollingOpenFrom(h)
+  return !!from && dayKey(now) < dayKey(from)
+}
+
 /** 'MM-DD' / 'MM' を読む。形が違えば null */
 export function parseYearDay(v: string | undefined): { month: number; day?: number } | null {
   const m = v ? /^(\d{1,2})(?:-(\d{1,2}))?$/.exec(v) : null
@@ -20,6 +73,8 @@ export function parseYearDay(v: string | undefined): { month: number; day?: numb
 
 /** その日を決めているか */
 export function hasWhen(h: Habit): boolean {
+  // ◯か月ごと: 「その日」は、次の期日（前にやった日から数える。毎月の日 day は使わない）
+  if (isRolling(h)) return !!rollingDue(h)
   if (h.period === 'month') return !!h.day
   if (h.period === 'week') return h.weekday !== undefined && h.weekday >= 0 && h.weekday <= 6
   if (h.period === 'year') return !!parseYearDay(h.yearDay)
@@ -29,6 +84,10 @@ export function hasWhen(h: Habit): boolean {
 /** 短い印（毎月: 20日・第2水・月末／毎週: 水曜／毎年: 12/6・12月） */
 export function whenLabel(h: Habit): string | undefined {
   if (!hasWhen(h)) return undefined
+  if (isRolling(h)) {
+    const due = rollingDue(h)!
+    return `${due.getMonth() + 1}/${due.getDate()}`
+  }
   if (h.period === 'month') return dayLabel(h.day!)
   if (h.period === 'week') return `${WEEKDAYS[h.weekday!]}曜`
   const y = parseYearDay(h.yearDay)!
@@ -38,6 +97,7 @@ export function whenLabel(h: Habit): string | undefined {
 /** 今の期間の「その日」（毎年の月だけのときは、その月の 1 日） */
 export function whenDate(h: Habit, now: Date): Date | undefined {
   if (!hasWhen(h)) return undefined
+  if (isRolling(h)) return rollingDue(h)
   if (h.period === 'month') return monthDayDate(h.day!, now)
   if (h.period === 'week') return addDays(weekStart(now), (h.weekday! + 6) % 7)
   const y = parseYearDay(h.yearDay)!
@@ -90,6 +150,17 @@ function datesInWeek(h: Habit, now: Date): Date[] {
  */
 export function autoDue(h: Habit, column: BoardHorizon, now: Date): Date | undefined {
   if (!hasWhen(h) || h.period === 'day') return undefined
+  // ◯か月ごと: 「まだ」に戻ってから（済みの間は出さない）。期日の週は今週、期日の日から（過ぎても）は今日
+  if (isRolling(h)) {
+    const due = rollingDue(h)!
+    if (habitChecked(h, now)) return undefined
+    if (column === 'today') return dayKey(due) <= dayKey(now) ? due : undefined
+    if (column === 'week') {
+      const start = weekStart(now)
+      return dayKey(due) >= dayKey(start) && dayKey(due) <= dayKey(addDays(start, 6)) ? due : undefined
+    }
+    return undefined
+  }
   const yearMonthOnly = isMonthOnly(h)
   if (column === 'today') {
     if (yearMonthOnly) return undefined

@@ -376,3 +376,15 @@ describe('キーボード・名前の書き換えで、行を持ち上げたま�
     expect(document.activeElement).toBe(button)
   })
 })
+
+describe('列の名前', () => {
+  it('4 つ目の列は「1年」（向こう 1 年くらいまでのもの。暦の今年ではない）', () => {
+    // 来年の 11 月が期日のもの（1 年以内）は、「1年」の列に出る
+    let d: PlannerData = { tasks: [], habits: [], projects: [] }
+    d = applyChanges(d, { tasks: [newTask(d, { title: '来年の大会', horizon: 'today', priority: 'C', due: '2027-11-10' }, NOW)] })
+    render(<Timeline data={d} now={NOW} onChange={() => {}} />)
+    const column = screen.getByRole('listitem', { name: '1年' })
+    expect(within(column).getByText('来年の大会')).toBeTruthy()
+    expect(screen.queryByRole('listitem', { name: '今年' })).toBeNull()
+  })
+})

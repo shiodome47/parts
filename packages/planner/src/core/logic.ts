@@ -1,5 +1,5 @@
 import { addDays, dayKey, daysUntil, HORIZON_HABIT_PERIOD, HORIZON_PERIOD, inSamePeriod, monthDayDate, periodHorizon, periodKey, weekStart } from './period'
-import { autoDue, habitDoneInPeriod, whenDate } from './when'
+import { autoDue, habitChecked, habitDoneInPeriod, isRolling, rollingLast, whenDate } from './when'
 import { HORIZONS, PRIORITIES, type BoardHorizon, type Habit, type HabitBreak, type HabitEnd, type HabitLevel, type HabitTiers, type Horizon, type MonthDay, type Period, type PlannerData, type Priority, type Project, type Task } from './types'
 
 /**
@@ -106,7 +106,7 @@ export function isProjectGoal(task: Task): boolean {
 /**
  * 期日から、時間軸のどの列に出すかを決める。
  * 今日まで（過ぎたものも）・明日 → 今日（明日は「明日」の欄）／今週の日曜まで → 今週／来週 → 今週の列の「来週」の欄／
- * 3 か月以内 → 数か月／1 年以内 → 今年／それより先 → 一生
+ * 3 か月以内 → 数か月／1 年以内 → 1年／それより先 → 一生
  */
 export function horizonForDue(due: string, now: Date): BoardHorizon {
   const days = daysUntil(due, now)
@@ -192,7 +192,7 @@ export function placeTargets(h: Horizon): PlaceTarget[] {
   return lower.flatMap((x): PlaceTarget[] => (x === 'today' ? ['today', 'tomorrow'] : x === 'week' ? ['week', 'nextweek'] : [x]))
 }
 
-/** すぐ下ろすボタンの先（1 つ短い列。今週 → 今日、数か月 → 今週、今年 → 数か月） */
+/** すぐ下ろすボタンの先（1 つ短い列。今週 → 今日、数か月 → 今週、1年 → 数か月） */
 export function quickTarget(h: Horizon): PlaceTarget | undefined {
   return placeTargets(h).filter((t) => t !== 'tomorrow' && t !== 'nextweek').at(-1)
 }
@@ -314,7 +314,8 @@ export function buildColumns(data: PlannerData, now: Date): ColumnView[] {
     const habitPeriod = HORIZON_HABIT_PERIOD[h]
     const habitView = (habit: Habit, auto: boolean, dueDay?: Date): HabitView => {
       // 「その日」で出している前の期間（先月など）の分は、その期間のチェックで見る
-      const checked = auto && dueDay ? habitDoneInPeriod(habit, dueDay) : inSamePeriod(habit.period, habit.checkedAt, now)
+      // ◯か月ごとは、どの列でも「前にやってから」で見る
+      const checked = isRolling(habit) ? habitChecked(habit, now) : auto && dueDay ? habitDoneInPeriod(habit, dueDay) : habitChecked(habit, now)
       const child = activeHabitChild(habit, data.tasks, now)
       return {
         habit,
@@ -467,7 +468,7 @@ export function toggleDone(data: PlannerData, task: Task, now: Date): Changes {
   const habitId = habitIdOf(task, new Map(data.tasks.map((t) => [t.id, t])))
   const habit = habitId ? data.habits.find((x) => x.id === habitId) : undefined
   if (!habit || (!finishing && !inSamePeriod(habit.period, task.doneAt, now))) return { tasks }
-  if (inSamePeriod(habit.period, habit.checkedAt, now) !== finishing) return { tasks, habits: [toggleHabit(habit, now)] }
+  if (habitChecked(habit, now) !== finishing) return { tasks, habits: [toggleHabit(habit, now)] }
   return { tasks }
 }
 
@@ -554,13 +555,19 @@ function unlinkedFrom(data: PlannerData, ids: Set<string>, now: Date, except = n
 
 // ─── 習慣 ───────────────────────────────────────────────────
 
-export function newHabit(data: PlannerData, input: { title: string; period: Period; projectId?: string }, now: Date): Habit {
+export function newHabit(
+  data: PlannerData,
+  /** every: 「◯か月ごと」（2 以上。period が 'month' のときだけ） */
+  input: { title: string; period: Period; projectId?: string; every?: number },
+  now: Date,
+): Habit {
   const same = data.habits.filter((h) => h.period === input.period)
   const t = iso(now)
   return {
     id: crypto.randomUUID(),
     title: input.title,
     period: input.period,
+    ...(input.period === 'month' && input.every && input.every >= 2 ? { every: input.every } : {}),
     order: same.length === 0 ? 0 : Math.max(...same.map((h) => h.order)) + 1,
     ...(input.projectId ? { projectId: input.projectId } : {}),
     createdAt: t,
@@ -568,11 +575,22 @@ export function newHabit(data: PlannerData, input: { title: string; period: Peri
   }
 }
 
-/** 習慣のチェックを付ける・外す（今の期間の分） */
+/**
+ * 習慣のチェックを付ける・外す（今の期間の分）。
+ * ◯か月ごとは、付けると「今日やった」になり（次の期日は、今日から数える）、
+ * 外すと、いちばん新しいチェックを消す（その前のチェックがあれば、そこから数え直す）
+ */
 export function toggleHabit(habit: Habit, now: Date): Habit {
   const { checkedAt: _c, ...rest } = habit
   const t = iso(now)
   const history = habit.history ?? []
+  if (isRolling(habit)) {
+    const last = rollingLast(habit)
+    if (!habitChecked(habit, now) || !last) return withLevelsKept({ ...rest, checkedAt: t, ...withHistoryDay(habit, dayKey(now)), updatedAt: t })
+    const kept = history.filter((d) => d !== dayKey(last))
+    const before = [...kept].sort().pop()
+    return withLevelsKept({ ...rest, ...(before ? { checkedAt: iso(noonOf(before)) } : {}), history: kept, updatedAt: t })
+  }
   if (inSamePeriod(habit.period, habit.checkedAt, now)) {
     // 外す: 今の期間の記録も消す（振り返りから付け直した日も。時間軸と振り返りが食い違わないように）
     const key = periodKey(habit.period, now)
@@ -601,6 +619,38 @@ function withLevelsKept(habit: Habit): Habit {
   const kept = Object.entries(habit.levels).filter(([d]) => days.has(d))
   const { levels: _l, ...rest } = habit
   return kept.length ? { ...rest, levels: Object.fromEntries(kept) as Record<string, HabitLevel> } : rest
+}
+
+/**
+ * 習慣を「◯か月ごと」（前にやってから数える）にする・間隔を変える。every が undefined（か 2 未満）なら、ふつうの毎月に戻す。
+ * くり返しは毎月（period: 'month'）になる。チェックの記録は、そのまま（いちばん新しいチェックの日から数える）
+ */
+export function setHabitEvery(habit: Habit, every: number | undefined, now: Date): Habit {
+  const { every: _e, ...rest } = habit
+  const n = every && Number.isInteger(every) && every >= 2 && every <= 24 ? every : undefined
+  return { ...rest, ...(n ? { period: 'month' as const, every: n } : {}), updatedAt: iso(now) }
+}
+
+/**
+ * 「◯か月ごと」の習慣の、前にやった日を決める・直す（次の期日は、この日から数える）。
+ * 今の「前にやった日」（いちばん新しいチェック）を、その日に置き換える。day が undefined なら、消すだけ
+ * （その前のチェックがあれば、そこから数え直す。無ければ「まだ 1 回もやっていない」）。先の日（明日より先）は、何もしない
+ */
+export function setHabitLastDone(habit: Habit, day: Date | undefined, now: Date): Habit {
+  if (day && dayKey(day) > dayKey(now)) return habit
+  const last = rollingLast(habit)
+  if (day && last && dayKey(day) === dayKey(last)) return habit
+  if (!day && !last) return habit
+  const t = iso(now)
+  const { checkedAt: _c, ...rest } = habit
+  const kept = (habit.history ?? []).filter((d) => !last || d !== dayKey(last))
+  const base: Habit = { ...rest, history: kept }
+  if (!day) {
+    const before = [...kept].sort().pop()
+    return withLevelsKept({ ...base, ...(before ? { checkedAt: iso(noonOf(before)) } : {}), updatedAt: t })
+  }
+  const at = dayKey(day) === dayKey(now) ? now : noonOf(dayKey(day))
+  return withLevelsKept({ ...base, checkedAt: iso(at), ...withHistoryDay(base, dayKey(day)), updatedAt: t })
 }
 
 /** 3 段階の中身 1 つの長さの上限（文字） */
@@ -1070,7 +1120,8 @@ export function placeHabitDown(data: PlannerData, habit: Habit, target: PlaceTar
 /** 習慣のチェックを付ける・外す。下ろした先があれば、その「終えた」も合わせる */
 export function toggleHabitAll(data: PlannerData, habit: Habit, now: Date): Changes {
   const next = toggleHabit(habit, now)
-  const checking = inSamePeriod(next.period, next.checkedAt, now)
+  // 付けたのか、外したのか（◯か月ごとは、外しても、前のチェックで済みのままのことがあるので、前後を比べる）
+  const checking = isRolling(habit) ? !habitChecked(habit, now) : habitChecked(next, now)
   const child = activeHabitChild(habit, data.tasks, now)
   // やめた下ろした先は、習慣のチェックに合わせて開け閉めしない（やめたまま）
   if (!child || child.canceled || !!child.doneAt === checking) return { habits: [next] }
@@ -1083,7 +1134,8 @@ export function toggleHabitAll(data: PlannerData, habit: Habit, now: Date): Chan
  * 今の期間ではなく、その日の期間にチェックを付ける（付け直す）
  */
 export function checkHabitFor(data: PlannerData, habit: Habit, dueDay: Date | undefined, now: Date): Changes {
-  if (dueDay && periodKey(habit.period, dueDay) !== periodKey(habit.period, now)) {
+  // ◯か月ごとは、いつも「今日やった」で付ける（次の期日を、今日から数えるため）
+  if (!isRolling(habit) && dueDay && periodKey(habit.period, dueDay) !== periodKey(habit.period, now)) {
     return { habits: [toggleHabitOnDay(habit, dueDay, now)] }
   }
   return toggleHabitAll(data, habit, now)
@@ -1292,7 +1344,7 @@ export function reorderGoals(data: PlannerData, ids: string[], activeId: string,
 
 // ─── ドラッグで、ほかの欄へ移す ─────────────────────────────────
 
-/** やることの欄を、手前から先へ並べたもの（今日 → 明日 → 今週 → 来週 → 数か月 → 今年 → 一生） */
+/** やることの欄を、手前から先へ並べたもの（今日 → 明日 → 今週 → 来週 → 数か月 → 1年 → 一生） */
 export const TASK_LISTS: PlaceTarget[] = ['today', 'tomorrow', 'week', 'nextweek', 'month', 'year', 'life']
 
 const LIST_RANK: Record<PlaceTarget, number> = { today: 0, tomorrow: 1, week: 2, nextweek: 3, month: 4, year: 5, life: 6 }

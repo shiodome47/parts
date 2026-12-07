@@ -1,11 +1,16 @@
-import type { BoardHorizon, HabitLevel, HabitTiers, Horizon, Period, Priority } from './types'
+import type { BoardHorizon, Habit, HabitLevel, HabitTiers, Horizon, Period, Priority } from './types'
 import type { PlaceTarget } from './logic'
+import { isRolling } from './when'
 
+/**
+ * 列の名前。「1年」は、向こう 1 年くらいまでのもの（期日が 3 か月より先〜1 年以内）を置く列
+ * （暦の今年ではないので、「今年」とは呼ばない。来年の 11 月の予定も、ここに出る）
+ */
 export const HORIZON_NAME: Record<BoardHorizon, string> = {
   today: '今日',
   week: '今週',
   month: '数か月',
-  year: '今年',
+  year: '1年',
   life: '一生',
 }
 
@@ -27,7 +32,7 @@ export const PLACE_LABEL: Record<PlaceTarget, string> = {
   nextweek: '来週やる',
   week: '今週やる',
   month: '数か月以内にやる',
-  year: '今年やる',
+  year: '1年以内にやる',
   life: '一生のうちに',
 }
 
@@ -38,7 +43,7 @@ export const PLACED_MARK: Record<PlaceTarget, string> = {
   nextweek: '来週',
   week: '今週',
   month: '数か月',
-  year: '今年',
+  year: '1年',
   life: '一生',
 }
 
@@ -55,6 +60,16 @@ export const PERIOD_NAME: Record<Period, string> = {
   week: '毎週',
   month: '毎月',
   year: '毎年',
+}
+
+/** 「◯か月ごと」の名前（2か月ごと・3か月ごと・半年ごと …） */
+export function everyName(every: number): string {
+  return every === 6 ? '半年ごと' : every === 12 ? '1年ごと' : `${every}か月ごと`
+}
+
+/** 習慣のくり返しの名前（毎日・毎週・毎月・毎年。◯か月ごとの習慣は「3か月ごと」など） */
+export function repeatName(habit: Habit): string {
+  return isRolling(habit) ? everyName(habit.every!) : PERIOD_NAME[habit.period]
 }
 
 /** 3 段階の名前 */
