@@ -586,29 +586,34 @@ function RoutineRow({ r, data, apply, now }: { r: Habit; data: PlannerData; appl
       >
         {checked && <Check aria-hidden="true" />}
       </button>
-      {/* 3 段階のものは、名前の下に中身（まだ）か、低・中・上（済み） */}
-      {r.tiers ? (
-        <div className="pl-goal-main">
-          {title}
-          <TierLine habit={r} checked={checked} day={now} apply={apply} />
-        </div>
-      ) : (
-        title
-      )}
-      <select
-        className="pl-select"
-        value={r.period}
-        aria-label={`「${r.title}」のくり返し`}
-        onChange={(e) => apply({ habits: [{ ...r, period: e.target.value as Period, updatedAt: t() }] })}
-      >
-        {PERIODS.map((p) => (
-          <option key={p} value={p}>
-            {PERIOD_NAME[p]}
-          </option>
-        ))}
-      </select>
-      {/* 毎週は曜日・毎月は日（第2水曜 など）・毎年は月と日を決められる。決めると、その日が近いときに時間軸の短い列にも出る */}
-      {r.period !== 'day' && <WhenSelect className="pl-select pl-select-day" habit={r} onChange={(next) => apply({ habits: [next] })} />}
+      {/* 名前と、くり返し・その日。カードがせまくて並ばないときは、くり返し・その日を、名前の下の行へ回す（名前を押しつぶさない） */}
+      <div className="pl-routine-main">
+        {/* 3 段階のものは、名前の下に中身（まだ）か、低・中・上（済み） */}
+        {r.tiers ? (
+          <div className="pl-goal-main">
+            {title}
+            <TierLine habit={r} checked={checked} day={now} apply={apply} />
+          </div>
+        ) : (
+          title
+        )}
+        <span className="pl-routine-when">
+          <select
+            className="pl-select"
+            value={r.period}
+            aria-label={`「${r.title}」のくり返し`}
+            onChange={(e) => apply({ habits: [{ ...r, period: e.target.value as Period, updatedAt: t() }] })}
+          >
+            {PERIODS.map((p) => (
+              <option key={p} value={p}>
+                {PERIOD_NAME[p]}
+              </option>
+            ))}
+          </select>
+          {/* 毎週は曜日・毎月は日（第2水曜 など）・毎年は月と日を決められる。決めると、その日が近いときに時間軸の短い列にも出る */}
+          {r.period !== 'day' && <WhenSelect className="pl-select pl-select-day" habit={r} onChange={(next) => apply({ habits: [next] })} />}
+        </span>
+      </div>
       <Menu
         label={`「${r.title}」の操作`}
         items={[

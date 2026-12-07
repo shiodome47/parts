@@ -1038,9 +1038,46 @@
   margin-top: 1px;
 }
 .planner .pl-goal > .pl-menu,
-.planner .pl-project .pl-habit > .pl-menu,
-.planner .pl-project .pl-habit > .pl-select {
+.planner .pl-project .pl-habit > .pl-menu {
   margin-top: -3px;
+}
+/* ルーチン目標の行: 名前と、くり返し・その日（毎年は、月と日も）。
+   並ばないときは、くり返し・その日を、名前の下の行へ回す（名前が 1 文字ずつに押しつぶされないように） */
+.planner .pl-routine-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 4px 6px;
+}
+/* 名前（3 段階のものは、名前と中身）は、折り返さない幅を先に取る。
+   それで、くり返し・その日が同じ行に入らなければ、下の行へ回る（名前は、1 行に入りきらないときだけ折り返す） */
+.planner .pl-routine-main > .pl-title-button,
+.planner .pl-routine-main > .pl-goal-main {
+  flex: 1 1 auto;
+}
+.planner .pl-routine-when {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  margin-top: -3px;
+  margin-bottom: 1px;
+}
+/* くり返し・その日の欄は、選んでいる中身の幅に合わせて細くする（毎年・12月・25日 の 3 つが、せまいカードでも 1 行に並ぶように）。
+   field-sizing を知らないブラウザでは、今までの幅のまま（入らなければ、月と日がもう 1 行下へ回るだけ） */
+.planner .pl-routine-when .pl-select {
+  padding-left: 4px;
+  padding-right: 4px;
+  field-sizing: content;
+}
+/* 中身の幅に合わせられるブラウザでは、「曜日を決めない」「月を決めない」も切らずに出す */
+@supports (field-sizing: content) {
+.planner .pl-routine-when .pl-select-day {
+    max-width: 9em;
+  }
 }
 /* 期日目標を足す欄（上の行と同じ並び: ＋・期日・名前） */
 .planner .pl-goal-add {
@@ -1241,9 +1278,6 @@
 .planner .pl-select-day {
   max-width: 6.5em;
 }
-.planner .pl-project .pl-habit > .pl-select-day {
-  margin-top: -3px;
-}
 /* ─── 時間軸: 見出しを押すと、その列を広げて全文を出す ─── */
 .planner .pl-column-toggle {
   display: flex;
@@ -1415,9 +1449,6 @@
   display: inline-flex;
   gap: 4px;
   flex-shrink: 0;
-}
-.planner .pl-project .pl-habit > .pl-when-year {
-  margin-top: -3px;
 }
 /* 足す欄: 書いているときだけ「追加」のボタン */
 .planner .pl-add-line {
