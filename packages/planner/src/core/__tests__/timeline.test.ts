@@ -184,7 +184,7 @@ describe('プロジェクトの期日目標（期日から自動で列に出る�
   const where = (d: PlannerData, title: string, now = TUE) =>
     buildColumns(d, now).find((c) => c.tasks.some((v) => v.task.title === title))?.horizon ?? null
 
-  it('期日までの近さで、今日・今週・数か月・今年・一生に分かれる', () => {
+  it('期日までの近さで、今日・今週・数か月・1年・一生に分かれる', () => {
     let d = empty()
     d = goal(d, '過ぎた', '2026-11-10')
     d = goal(d, '今日まで', '2026-11-17')
@@ -413,7 +413,7 @@ describe('来週の欄', () => {
     expect(col(d, 'month').tasks[0]).toMatchObject({ faded: true, placedTo: 'nextweek' })
   })
 
-  it('すぐ下ろすボタンは 1 つ短い列へ（今週 → 今日、数か月 → 今週、今年 → 数か月）', () => {
+  it('すぐ下ろすボタンは 1 つ短い列へ（今週 → 今日、数か月 → 今週、1年 → 数か月）', () => {
     expect(quickTarget('week')).toBe('today')
     expect(quickTarget('month')).toBe('week')
     expect(quickTarget('year')).toBe('month')

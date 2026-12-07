@@ -1,11 +1,15 @@
 import type { BoardHorizon, HabitLevel, HabitTiers, Horizon, Period, Priority } from './types'
 import type { PlaceTarget } from './logic'
 
+/**
+ * 列の名前。「1年」は、向こう 1 年くらいまでのもの（期日が 3 か月より先〜1 年以内）を置く列
+ * （暦の今年ではないので、「今年」とは呼ばない。来年の 11 月の予定も、ここに出る）
+ */
 export const HORIZON_NAME: Record<BoardHorizon, string> = {
   today: '今日',
   week: '今週',
   month: '数か月',
-  year: '今年',
+  year: '1年',
   life: '一生',
 }
 
@@ -27,7 +31,7 @@ export const PLACE_LABEL: Record<PlaceTarget, string> = {
   nextweek: '来週やる',
   week: '今週やる',
   month: '数か月以内にやる',
-  year: '今年やる',
+  year: '1年以内にやる',
   life: '一生のうちに',
 }
 
@@ -38,7 +42,7 @@ export const PLACED_MARK: Record<PlaceTarget, string> = {
   nextweek: '来週',
   week: '今週',
   month: '数か月',
-  year: '今年',
+  year: '1年',
   life: '一生',
 }
 

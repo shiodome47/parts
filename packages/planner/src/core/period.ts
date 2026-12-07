@@ -110,7 +110,7 @@ function pad(n: number): string {
   return String(n).padStart(2, '0')
 }
 
-/** 習慣のくり返しに対応する列（毎日 → 今日、毎週 → 今週、毎月 → 数か月、毎年 → 今年） */
+/** 習慣のくり返しに対応する列（毎日 → 今日、毎週 → 今週、毎月 → 数か月、毎年 → 1年） */
 export function periodHorizon(period: Period): BoardHorizon {
   return period === 'day' ? 'today' : period === 'week' ? 'week' : period === 'month' ? 'month' : 'year'
 }

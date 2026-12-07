@@ -106,7 +106,7 @@ export function isProjectGoal(task: Task): boolean {
 /**
  * 期日から、時間軸のどの列に出すかを決める。
  * 今日まで（過ぎたものも）・明日 → 今日（明日は「明日」の欄）／今週の日曜まで → 今週／来週 → 今週の列の「来週」の欄／
- * 3 か月以内 → 数か月／1 年以内 → 今年／それより先 → 一生
+ * 3 か月以内 → 数か月／1 年以内 → 1年／それより先 → 一生
  */
 export function horizonForDue(due: string, now: Date): BoardHorizon {
   const days = daysUntil(due, now)
@@ -192,7 +192,7 @@ export function placeTargets(h: Horizon): PlaceTarget[] {
   return lower.flatMap((x): PlaceTarget[] => (x === 'today' ? ['today', 'tomorrow'] : x === 'week' ? ['week', 'nextweek'] : [x]))
 }
 
-/** すぐ下ろすボタンの先（1 つ短い列。今週 → 今日、数か月 → 今週、今年 → 数か月） */
+/** すぐ下ろすボタンの先（1 つ短い列。今週 → 今日、数か月 → 今週、1年 → 数か月） */
 export function quickTarget(h: Horizon): PlaceTarget | undefined {
   return placeTargets(h).filter((t) => t !== 'tomorrow' && t !== 'nextweek').at(-1)
 }
@@ -1292,7 +1292,7 @@ export function reorderGoals(data: PlannerData, ids: string[], activeId: string,
 
 // ─── ドラッグで、ほかの欄へ移す ─────────────────────────────────
 
-/** やることの欄を、手前から先へ並べたもの（今日 → 明日 → 今週 → 来週 → 数か月 → 今年 → 一生） */
+/** やることの欄を、手前から先へ並べたもの（今日 → 明日 → 今週 → 来週 → 数か月 → 1年 → 一生） */
 export const TASK_LISTS: PlaceTarget[] = ['today', 'tomorrow', 'week', 'nextweek', 'month', 'year', 'life']
 
 const LIST_RANK: Record<PlaceTarget, number> = { today: 0, tomorrow: 1, week: 2, nextweek: 3, month: 4, year: 5, life: 6 }
