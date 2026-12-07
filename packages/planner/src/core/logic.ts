@@ -1254,6 +1254,43 @@ export function setDoneDay(data: PlannerData, task: Task, day: Date, now: Date):
 }
 
 /**
+ * 習慣を、その日にできたことにする・チェックした日を変える（チェックし忘れていたものを、やった日で付ける）。
+ * - まだのもの（今の期間にチェックが無い）: その日にチェックを付ける。その日が今の期間の中なら、今の期間も済みになる。
+ *   前の期間の日なら、その期間の記録になるだけ（今の期間は、まだのまま）
+ * - 済みのもの: 今の期間のチェックを、その日に移す（3 段階の段階は、引き継ぐ）。前の期間の日へ移すと、今の期間は、まだに戻る
+ * - ◯か月ごと: まだなら、その日にやったことにする（次の期日は、その日から数える）。済みなら、前にやった日を、その日に変える
+ * - 今の期間が、済み・まだに変わったら、下ろしてあるやること（今日やる、などで下ろしたもの）も合わせる
+ * - 今日より先の日・終えた習慣（卒業・お休み）は、何もしない
+ */
+export function setHabitCheckDay(data: PlannerData, habit: Habit, day: Date, now: Date): Changes {
+  const key = dayKey(day)
+  if (key > dayKey(now) || habit.endedAt) return {}
+  const checked = habitChecked(habit, now)
+  const recorded = (h: Habit) => (h.history ?? []).includes(key)
+  let next: Habit
+  if (isRolling(habit)) {
+    next = checked ? setHabitLastDone(habit, day, now) : recorded(habit) ? habit : toggleHabitOnDay(habit, day, now)
+  } else if (checked) {
+    // 今の期間のチェックの日（と、その段階）を、その日に移す
+    const old = checkDayIn(habit, now)
+    if (old === key) return {}
+    const level = old ? habit.levels?.[old] : undefined
+    const cleared = toggleHabit(habit, now)
+    next = recorded(cleared) ? cleared : toggleHabitOnDay(cleared, day, now)
+    if (level && level > 1 && next.tiers) next = { ...next, levels: { ...next.levels, [key]: level } }
+  } else {
+    next = recorded(habit) ? habit : toggleHabitOnDay(habit, day, now)
+  }
+  if (next === habit) return {}
+  // 今の期間の済み・まだが変わったら、下ろしてあるやることも合わせる（やめたものは、そのまま）
+  const after = habitChecked(next, now)
+  const child = after !== checked ? activeHabitChild(habit, data.tasks, now) : undefined
+  if (!child || child.canceled || !!child.doneAt === after) return { habits: [next] }
+  const at = key === dayKey(now) ? now : noonOf(key)
+  return { habits: [next], tasks: doneTasks(data, child, after, after ? at : now) }
+}
+
+/**
  * 変更を、元に戻す変更（「取り消す」のため）。data は、変更を当てる前のデータ。
  * 書き換えたものは前の形に戻し、足したものは消し、消したものは戻す（updatedAt は今にする。同期で、戻したほうが新しくなるように）
  */
