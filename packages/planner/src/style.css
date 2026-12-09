@@ -1170,6 +1170,20 @@
 .planner .pl-rolling-preview {
   margin: 0;
 }
+/* 間隔の数と単位（[ 3 ] [か月] ごと） */
+.planner .pl-rolling-every {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.planner .pl-rolling-every .pl-rolling-count {
+  width: 5em;
+  text-align: right;
+}
+.planner .pl-rolling-every .pl-rolling-unit {
+  padding: 6px 8px;
+  font-size: 14px;
+}
 /* 「その日」で今日・今週の列に自動で出ている毎月の習慣 */
 .planner .pl-habit-auto .pl-square {
   border-style: dashed;

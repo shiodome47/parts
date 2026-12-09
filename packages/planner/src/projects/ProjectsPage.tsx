@@ -41,7 +41,7 @@ import { EndedHabits, useHabitEnd } from '../ui/EndedHabits'
 import { BreakdownChip, BreakdownOf, SplitGoalDialog, jumpToProject } from './Breakdown'
 import { CountControl, useCountMenu } from '../ui/Count'
 import { useCheckDayMenu, useDoneDayMenu } from '../ui/DoneDay'
-import { parseRepeat, REPEAT_VALUES, repeatValue, repeatValueName, rollingChip, useRollingMenu, withRepeat } from '../ui/Rolling'
+import { parseRepeat, REPEAT_CUSTOM, REPEAT_VALUES, repeatValue, repeatValueName, repeatValuesFor, rollingChip, useRollingMenu, withRepeat } from '../ui/Rolling'
 import { levelClass, TierLine, useTiersMenu } from '../ui/Tiers'
 
 const PERIODS: Period[] = ['day', 'week', 'month', 'year']
@@ -606,18 +606,20 @@ function RoutineRow({ r, data, apply, now }: { r: Habit; data: PlannerData; appl
           title
         )}
         <span className="pl-routine-when">
-          {/* くり返し（毎日・毎週・毎月・2か月ごと・3か月ごと…・毎年）。◯か月ごとは、前にやってから数える */}
+          {/* くり返し（毎日・3日ごと…・毎週・2週間ごと…・毎月・3か月ごと…・毎年）。間隔のあるものは、前にやってから数える。
+              「ほかの間隔…」は、小窓で、数と単位を決める */}
           <select
             className="pl-select"
             value={repeatValue(r)}
             aria-label={`「${r.title}」のくり返し`}
-            onChange={(e) => apply({ habits: [withRepeat(r, e.target.value, new Date())] })}
+            onChange={(e) => (e.target.value === REPEAT_CUSTOM ? rollingMenu.open() : apply({ habits: [withRepeat(r, e.target.value, new Date())] }))}
           >
-            {REPEAT_VALUES.map((v) => (
+            {repeatValuesFor(r).map((v) => (
               <option key={v} value={v}>
                 {repeatValueName(v)}
               </option>
             ))}
+            <option value={REPEAT_CUSTOM}>ほかの間隔…</option>
           </select>
           {rolling ? (
             // ◯か月ごと: 次の期日（押すと、間隔・前にやった日を決める小窓）

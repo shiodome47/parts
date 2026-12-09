@@ -8,14 +8,33 @@ import type { BoardHorizon, Habit } from './types'
 
 const WEEKDAYS = ['日', '月', '火', '水', '木', '金', '土']
 
-// ─── ◯か月ごと（前にやってから数える） ─────────────────────────
+// ─── ◯日ごと・◯週間ごと・◯か月ごと（前にやってから数える） ─────────────
 
-/** 「◯か月ごと」に選べる間隔（月） */
+/** 間隔の単位（くり返し period と同じ値。毎年には付けない） */
+export type EveryUnit = 'day' | 'week' | 'month'
+export const EVERY_UNITS: EveryUnit[] = ['day', 'week', 'month']
+
+/** 間隔の上限（99日ごと・99週間ごと・99か月ごと まで） */
+export const EVERY_MAX = 99
+
+/** よく使う間隔（くり返しの欄に並べるもの。ほかの数は、小窓で決める） */
+export const EVERY_PRESETS: Record<EveryUnit, number[]> = { day: [2, 3, 5], week: [2, 3], month: [2, 3, 4, 6] }
+
+/** 「◯か月ごと」のよく使う間隔（前の版の名前。EVERY_PRESETS.month と同じ） */
 export const EVERY_MONTHS = [2, 3, 4, 6] as const
 
-/** 「◯か月ごと」の習慣か（毎月の習慣に、2 以上の間隔 every を付けたもの。前にやってから数える） */
+/**
+ * 「◯日ごと・◯週間ごと・◯か月ごと」の習慣か（毎日・毎週・毎月の習慣に、2 以上の間隔 every を付けたもの）。
+ * 暦では区切らず、前にやってから数える。時間軸では、次の 1 回だけを、期日の近さに合う欄に 1 行で出す（logic の habitOccurrence）
+ */
 export function isRolling(h: Habit): boolean {
-  return h.period === 'month' && typeof h.every === 'number' && Number.isInteger(h.every) && h.every >= 2 && h.every <= 24
+  return (
+    (h.period === 'day' || h.period === 'week' || h.period === 'month') &&
+    typeof h.every === 'number' &&
+    Number.isInteger(h.every) &&
+    h.every >= 2 &&
+    h.every <= EVERY_MAX
+  )
 }
 
 /** その日から n か月後（同じ日が無い月は、月末に寄せる） */
@@ -23,6 +42,11 @@ function addMonths(d: Date, n: number): Date {
   const first = new Date(d.getFullYear(), d.getMonth() + n, 1)
   const last = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate()
   return new Date(first.getFullYear(), first.getMonth(), Math.min(d.getDate(), last))
+}
+
+/** その日から、間隔 n（単位は unit）だけ先の日 */
+export function addEvery(d: Date, n: number, unit: EveryUnit): Date {
+  return unit === 'day' ? addDays(d, n) : unit === 'week' ? addDays(d, n * 7) : addMonths(d, n)
 }
 
 /** 前にやった日（いちばん新しいチェックの日。まだ 1 回もやっていなければ undefined） */
@@ -34,22 +58,16 @@ export function rollingLast(h: Habit): Date | undefined {
   return last ? dayDate(last) : undefined
 }
 
-/** 次の期日（前にやった日から every か月後。「◯か月ごと」でない・まだ 1 回もやっていなければ undefined） */
+/** 次の期日（前にやった日から、間隔だけ先。間隔のある習慣でない・まだ 1 回もやっていなければ undefined） */
 export function rollingDue(h: Habit): Date | undefined {
   const last = isRolling(h) ? rollingLast(h) : undefined
-  return last ? addMonths(last, h.every!) : undefined
-}
-
-/** また「まだ」に戻る日（期日の 1 か月前 = 前にやった日から every − 1 か月後） */
-export function rollingOpenFrom(h: Habit): Date | undefined {
-  const last = isRolling(h) ? rollingLast(h) : undefined
-  return last ? addMonths(last, h.every! - 1) : undefined
+  return last ? addEvery(last, h.every!, h.period as EveryUnit) : undefined
 }
 
 /**
  * 習慣が、今、済みか。
  * - 毎日・毎週・毎月・毎年: 今の期間（今日・今週・今月・今年）にチェックしたか
- * - ◯か月ごと: 前にやってから、まだ「まだ」に戻る日（期日の 1 か月前）になっていないか
+ * - ◯日ごと・◯週間ごと・◯か月ごと: 今日チェックしたか（次の日からは、次の回が「まだ」で出る）
  */
 export function habitChecked(h: Habit, now: Date): boolean {
   if (!isRolling(h)) {
@@ -57,8 +75,8 @@ export function habitChecked(h: Habit, now: Date): boolean {
     const at = new Date(h.checkedAt)
     return !Number.isNaN(at.getTime()) && periodKey(h.period, at) === periodKey(h.period, now)
   }
-  const from = rollingOpenFrom(h)
-  return !!from && dayKey(now) < dayKey(from)
+  const last = rollingLast(h)
+  return !!last && dayKey(last) === dayKey(now)
 }
 
 /** 'MM-DD' / 'MM' を読む。形が違えば null */
@@ -73,7 +91,7 @@ export function parseYearDay(v: string | undefined): { month: number; day?: numb
 
 /** その日を決めているか */
 export function hasWhen(h: Habit): boolean {
-  // ◯か月ごと: 「その日」は、次の期日（前にやった日から数える。毎月の日 day は使わない）
+  // 間隔のあるもの: 「その日」は、次の期日（前にやった日から数える。毎月の日 day・曜日 weekday は使わない）
   if (isRolling(h)) return !!rollingDue(h)
   if (h.period === 'month') return !!h.day
   if (h.period === 'week') return h.weekday !== undefined && h.weekday >= 0 && h.weekday <= 6
@@ -159,24 +177,15 @@ function datesInWeek(h: Habit, now: Date): Date[] {
  * その列に、自動で出す「その日」（出さないなら undefined）。その日の期間に、もうチェックしていれば出さない
  * - 今日: 毎月の日・毎週の曜日が、今日か、過ぎていてまだのとき（今の期間の分）
  * - 今週: 毎月の日が、今週のとき（週が月をまたぐときは、両方の分）
- * - ◯か月ごと: 「まだ」に戻ってから、期日の週は今週、期日の日からは今日
- * - 毎年の日付（月）を決めたものは、ここでは出さない（yearlyOccurrence で、次の 1 回を 1 行だけ出す）
+ * - 毎年の日付（月）を決めたもの・間隔のあるもの（◯日ごと など）は、ここでは出さない
+ *   （habitOccurrence で、次の 1 回を、近さに合う欄に 1 行だけ出す）
  */
 export function autoDue(h: Habit, column: BoardHorizon, now: Date): Date | undefined {
   if (!hasWhen(h) || h.period === 'day') return undefined
   // 毎年の日付（月）を決めたものは、ここでは扱わない（次の 1 回を、近さに合う欄に 1 行だけ出す。logic の yearlyOccurrence）
   if (isYearlyDated(h)) return undefined
-  // ◯か月ごと: 「まだ」に戻ってから（済みの間は出さない）。期日の週は今週、期日の日から（過ぎても）は今日
-  if (isRolling(h)) {
-    const due = rollingDue(h)!
-    if (habitChecked(h, now)) return undefined
-    if (column === 'today') return dayKey(due) <= dayKey(now) ? due : undefined
-    if (column === 'week') {
-      const start = weekStart(now)
-      return dayKey(due) >= dayKey(start) && dayKey(due) <= dayKey(addDays(start, 6)) ? due : undefined
-    }
-    return undefined
-  }
+  // 間隔のあるもの（◯日ごと・◯週間ごと・◯か月ごと）も、ここでは扱わない（次の 1 回を 1 行だけ出す。logic の habitOccurrence）
+  if (isRolling(h)) return undefined
   const yearMonthOnly = isMonthOnly(h)
   if (column === 'today') {
     if (yearMonthOnly) return undefined

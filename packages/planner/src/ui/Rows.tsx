@@ -354,7 +354,7 @@ export function HabitRow({
           ...(targets.length ? ['separator' as const] : []),
           { label: '名前を変える', onSelect: () => setRenaming(true) },
           { label: habit.note ? 'メモを見る' : 'メモを書く', onSelect: () => setNoteOpen(true) },
-          // ◯か月ごとは、前にやった日から数えるので、毎月の日は決めない
+          // 間隔のあるもの（◯日ごと など）は、前にやった日から数えるので、曜日・毎月の日は決めない
           ...(habit.period !== 'day' && !rolling
             ? [{ label: when ? `${WHEN_NAME[habit.period]}を変える（${when}）` : `${WHEN_NAME[habit.period]}を決める`, onSelect: () => setDayEditing(true) }]
             : []),

@@ -1,5 +1,19 @@
 import { addDays, dayKey, daysUntil, HORIZON_HABIT_PERIOD, HORIZON_PERIOD, inSamePeriod, monthDayDate, periodHorizon, periodKey, weekStart } from './period'
-import { autoDue, habitChecked, habitDoneInPeriod, isMonthOnly, isRolling, isYearlyDated, rollingLast, whenDate, yearlyDate } from './when'
+import {
+  addEvery,
+  autoDue,
+  EVERY_MAX,
+  habitChecked,
+  habitDoneInPeriod,
+  isMonthOnly,
+  isRolling,
+  isYearlyDated,
+  rollingDue,
+  rollingLast,
+  whenDate,
+  yearlyDate,
+  type EveryUnit,
+} from './when'
 import { HORIZONS, PRIORITIES, type BoardHorizon, type Habit, type HabitBreak, type HabitEnd, type HabitLevel, type HabitTiers, type Horizon, type MonthDay, type Period, type PlannerData, type Priority, type Project, type Task } from './types'
 
 /**
@@ -285,9 +299,9 @@ export interface ColumnView {
   ended: Habit[]
 }
 
-/** 毎年の日付を決めた習慣の「いまの回」 */
+/** 次の期日の決まる習慣（毎年の日付つき・◯日ごと・◯週間ごと・◯か月ごと）の「いまの回」 */
 export interface HabitOccurrence {
-  /** その回の日（月だけのものは、その月の 1 日） */
+  /** その回の日（毎年の月だけのものは、その月の 1 日） */
   due: Date
   /** その回が済みか */
   checked: boolean
@@ -316,6 +330,34 @@ export function yearlyOccurrence(habit: Habit, now: Date): HabitOccurrence | und
   const nextIsNear = (daysUntil(dayKey(nextYear), now) ?? Infinity) <= 92
   const due = (doneThis ? !doneToday : past && nextIsNear) ? nextYear : thisYear
   return { due, checked: habitDoneInPeriod(habit, due), list: occurrenceList(habit, due, now) }
+}
+
+/**
+ * 間隔のある習慣（◯日ごと・◯週間ごと・◯か月ごと）の「いまの回」（次の 1 回）。ほかの習慣・まだ 1 回もやっていないものは undefined
+ * （まだ 1 回もやっていないものは、ふつうに、くり返しの列に「まだ」で並べる）。
+ * - 次の期日は、前にやった日から、間隔だけ先。時間軸では、その近さに合う欄に 1 行で出す（過ぎたら、済ませるまで今日）
+ * - 今日チェックした: 今日のあいだは、チェックする前に出ていた欄に、済みで残す（外せるように）。次の日からは、次の回
+ */
+export function rollingOccurrence(habit: Habit, now: Date): HabitOccurrence | undefined {
+  if (!isRolling(habit)) return undefined
+  const last = rollingLast(habit)
+  if (!last) return undefined
+  const today = dayKey(now)
+  if (dayKey(last) !== today) {
+    const due = rollingDue(habit)!
+    return { due, checked: false, list: occurrenceList(habit, due, now) }
+  }
+  // 今日のチェックを除いた形で、どこに出ていたかを見る（その前のチェックが無ければ、くり返しの列）
+  const { checkedAt: _c, ...rest } = habit
+  const before = rollingLast({ ...rest, history: (habit.history ?? []).filter((d) => d !== today) })
+  if (!before) return { due: now, checked: true, list: periodHorizon(habit.period) }
+  const due = addEvery(before, habit.every!, habit.period as EveryUnit)
+  return { due, checked: true, list: occurrenceList(habit, due, now) }
+}
+
+/** 次の期日の決まる習慣の「いまの回」（毎年の日付つき・間隔のあるもの。ほかは undefined） */
+export function habitOccurrence(habit: Habit, now: Date): HabitOccurrence | undefined {
+  return yearlyOccurrence(habit, now) ?? rollingOccurrence(habit, now)
 }
 
 /** その回を出す欄（期日つきのやることと同じ近さの決め方。月だけのものは、その月に入ったら数か月） */
@@ -358,10 +400,10 @@ export function buildColumns(data: PlannerData, now: Date): ColumnView[] {
 
   // 終えた習慣（卒業・お休み）は、チェックの一覧には出さない
   const liveHabits = data.habits.filter((x) => !x.endedAt)
-  // 毎年の日付を決めた習慣の「いまの回」（次の 1 回と、出す欄）
+  // 次の期日の決まる習慣（毎年の日付つき・◯日ごと など）の「いまの回」（次の 1 回と、出す欄）
   const occurrences = new Map<string, HabitOccurrence>()
   for (const habit of liveHabits) {
-    const turn = yearlyOccurrence(habit, now)
+    const turn = habitOccurrence(habit, now)
     if (turn) occurrences.set(habit.id, turn)
   }
   /** いまの回が、その欄（明日・来週）にある習慣。この列に下ろしたやることがあれば、そちらだけを出す */
@@ -650,7 +692,7 @@ export function newHabit(
     id: crypto.randomUUID(),
     title: input.title,
     period: input.period,
-    ...(input.period === 'month' && input.every && input.every >= 2 ? { every: input.every } : {}),
+    ...(input.period !== 'year' && input.every && Number.isInteger(input.every) && input.every >= 2 && input.every <= EVERY_MAX ? { every: input.every } : {}),
     order: same.length === 0 ? 0 : Math.max(...same.map((h) => h.order)) + 1,
     ...(input.projectId ? { projectId: input.projectId } : {}),
     createdAt: t,
@@ -705,13 +747,16 @@ function withLevelsKept(habit: Habit): Habit {
 }
 
 /**
- * 習慣を「◯か月ごと」（前にやってから数える）にする・間隔を変える。every が undefined（か 2 未満）なら、ふつうの毎月に戻す。
- * くり返しは毎月（period: 'month'）になる。チェックの記録は、そのまま（いちばん新しいチェックの日から数える）
+ * 習慣を「◯日ごと・◯週間ごと・◯か月ごと」（前にやってから数える）にする・間隔を変える。
+ * every が undefined（か 2 未満）なら、間隔を外して、ふつうのくり返し（毎日・毎週・毎月）に戻す。
+ * unit は単位（決めなければ、今のくり返しのまま。毎年のものは、か月）。くり返し（period）は、その単位になる。
+ * チェックの記録は、そのまま（いちばん新しいチェックの日から数える）
  */
-export function setHabitEvery(habit: Habit, every: number | undefined, now: Date): Habit {
+export function setHabitEvery(habit: Habit, every: number | undefined, now: Date, unit?: EveryUnit): Habit {
   const { every: _e, ...rest } = habit
-  const n = every && Number.isInteger(every) && every >= 2 && every <= 24 ? every : undefined
-  return { ...rest, ...(n ? { period: 'month' as const, every: n } : {}), updatedAt: iso(now) }
+  const n = every && Number.isInteger(every) && every >= 2 && every <= EVERY_MAX ? every : undefined
+  const period: EveryUnit = unit ?? (habit.period === 'year' ? 'month' : habit.period)
+  return { ...rest, ...(n ? { period, every: n } : {}), updatedAt: iso(now) }
 }
 
 /**
@@ -1664,6 +1709,7 @@ export interface HabitDropPlace {
  * 習慣を、ドラッグでほかの期間の列へ移す（毎日 → 毎週 など）。
  * - ids: 落とした先の列に、いま並んでいる習慣（画面の順）。place.overId があれば、その位置へ。無ければ一番下
  * - チェック・記録・「その日」（曜日・日にち）は、そのまま残す（「その日」は、元の期間に戻せば、また効く）
+ * - 間隔（◯日ごと など）は外す（ふつうの毎日・毎週・毎月・毎年になる。3か月ごとを今週の列へ落として、3週間ごとにはしない）
  * - 下ろしてあって、まだ終えていないやることのうち、新しい列より手前でないものは消す
  *   （今日に下ろしてある毎週の習慣を、毎日にしたとき など）。残るものは、プロジェクトをそろえる
  */
@@ -1674,7 +1720,7 @@ export function moveHabitToPeriod(data: PlannerData, habit: Habit, period: Perio
   const byId = new Map(data.habits.map((h) => [h.id, h]))
   const rows = ids.filter((id) => id !== habit.id && byId.get(id)?.period === period)
   const projectId = place.projectId ?? habit.projectId
-  const { projectId: _p, ...rest } = habit
+  const { projectId: _p, every: _e, ...rest } = habit
   const base: Habit = { ...rest, period, ...(projectId ? { projectId } : {}), updatedAt: t }
   let habits: Habit[]
   if (place.overId && rows.includes(place.overId)) {

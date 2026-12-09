@@ -86,15 +86,17 @@ describe('習慣を、その日にできたことにする（setHabitCheckDay）
     expect(habitChecked(next, NOW)).toBe(false)
   })
 
-  it('◯か月ごと: まだなら、その日にやったことにする（次の期日は、その日から）。済みなら、前にやった日を変える', () => {
+  it('間隔のあるもの（3か月ごと）: その日にやったことにする（次の期日は、その日から）。今日チェックしたものは、やった日を変える', () => {
     let h = newHabit(empty(), { title: '更新手続き', period: 'month', every: 3 }, START)
     h = toggleHabit(h, at(2026, 8, 30)) // 期日 11/30。もう過ぎている
     expect(habitChecked(h, NOW)).toBe(false)
     const done = set(h, at(2026, 12, 2))
     expect(done.history).toEqual(['2026-08-30', '2026-12-02'])
     expect(dayKey(rollingDue(done)!)).toBe('2027-03-02')
-    expect(habitChecked(done, NOW)).toBe(true)
-    const moved = set(done, at(2026, 12, 5))
+    // 今日ふつうにチェックしたものを、12/5 に直す（今日の記録は、12/5 に入れ替わる）
+    const today = toggleHabit(h, NOW)
+    expect(habitChecked(today, NOW)).toBe(true)
+    const moved = set(today, at(2026, 12, 5))
     expect(moved.history).toEqual(['2026-08-30', '2026-12-05'])
     expect(dayKey(rollingDue(moved)!)).toBe('2027-03-05')
   })
