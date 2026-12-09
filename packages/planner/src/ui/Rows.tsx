@@ -30,7 +30,7 @@ import { useSortableRow } from './dnd'
 import { DueChip } from './DueChip'
 import { WhenSelect } from './WhenSelect'
 import { levelClass, TierLine, useTiersMenu } from './Tiers'
-import { isMonthOnly, whenLabel } from '../core'
+import { isMonthOnly, isYearlyDated, whenLabel } from '../core'
 import { NoteDialog, useClickOrDouble } from './NoteDialog'
 import { useHabitEnd } from './EndedHabits'
 import { CountControl, useCountMenu } from './Count'
@@ -296,7 +296,8 @@ export function HabitRow({
         aria-label={checked ? `「${habit.title}」のチェックを外す` : `「${habit.title}」をチェック`}
         className="pl-square"
         // 「その日」で出している前・次の期間の分（11/30 など）は、その期間にチェックを付ける
-        onClick={() => apply(checkHabitFor(data, habit, auto ? dueDay : undefined, now))}
+        // 毎年の日付を決めたものは、どの欄でも、行に出している回（次の 1 回）にチェックを付ける
+        onClick={() => apply(checkHabitFor(data, habit, auto || isYearlyDated(habit) ? dueDay : undefined, now))}
       >
         {checked && <Check aria-hidden="true" />}
       </button>

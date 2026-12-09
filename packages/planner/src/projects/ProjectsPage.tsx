@@ -5,7 +5,7 @@ import { CardBoard, type CardBoardCardState } from 'linkshelf'
 import { changedProjects, projectCards, projectsInReadingOrder } from './projectCards'
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { safeLocalStore } from '../ui/storage'
-import { habitChecked, whenDate } from '../core'
+import { checkHabitFor, habitChecked, whenDate, yearlyOccurrence } from '../core'
 import {
   childProjects,
   goalBreakdown,
@@ -549,12 +549,14 @@ function RoutineRow({ r, data, apply, now }: { r: Habit; data: PlannerData; appl
   const opener: { note?: () => void; rename?: () => void } = {}
   // 卒業・お休みにする／完全に消す（と、その小窓）
   const end = useHabitEnd(r, data, apply)
-  const checked = habitChecked(r, now)
+  // 毎年の日付を決めたものは、時間軸と同じく「いまの回」（次の 1 回）で見る
+  const turn = yearlyOccurrence(r, now)
+  const checked = turn ? turn.checked : habitChecked(r, now)
   // ◯か月ごと（前にやってから数える）: 行の印（次 3/7・〜3/7）と、間隔・前にやった日を決める小窓
   const rolling = rollingChip(r, checked, now)
   const rollingMenu = useRollingMenu(r, apply, now)
   // チェックし忘れていたものを、前の日にできたことにする（「その日」が過ぎていれば、その日も選べる）
-  const checkDay = useCheckDayMenu(r, data, apply, now, whenDate(r, now))
+  const checkDay = useCheckDayMenu(r, data, apply, now, turn?.due ?? whenDate(r, now))
   const today = useContext(TodayContext)?.habits.has(r.id)
   // 行をつかんでドラッグで並べ替える（マウスは少し動かすと、指は長押しで）
   const row = useSortableRow(r.id)
@@ -588,7 +590,7 @@ function RoutineRow({ r, data, apply, now }: { r: Habit; data: PlannerData; appl
         aria-label={checked ? `「${r.title}」のチェックを外す` : `「${r.title}」をチェック`}
         className="pl-square"
         // 時間軸に下ろしたもの（やること）があれば、その「終えた」も合わせる（時間軸のチェックと同じ）
-        onClick={() => apply(toggleHabitAll(data, r, now))}
+        onClick={() => apply(turn ? checkHabitFor(data, r, turn.due, now) : toggleHabitAll(data, r, now))}
       >
         {checked && <Check aria-hidden="true" />}
       </button>

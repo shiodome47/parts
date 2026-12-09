@@ -1,5 +1,5 @@
 import { addDays, dayKey, daysUntil, HORIZON_HABIT_PERIOD, HORIZON_PERIOD, inSamePeriod, monthDayDate, periodHorizon, periodKey, weekStart } from './period'
-import { autoDue, habitChecked, habitDoneInPeriod, isRolling, rollingLast, whenDate } from './when'
+import { autoDue, habitChecked, habitDoneInPeriod, isMonthOnly, isRolling, isYearlyDated, rollingLast, whenDate, yearlyDate } from './when'
 import { HORIZONS, PRIORITIES, type BoardHorizon, type Habit, type HabitBreak, type HabitEnd, type HabitLevel, type HabitTiers, type Horizon, type MonthDay, type Period, type PlannerData, type Priority, type Project, type Task } from './types'
 
 /**
@@ -277,8 +277,58 @@ export interface ColumnView {
   tomorrow: TaskView[]
   /** 今週の列だけ：来週の欄 */
   nextWeek: TaskView[]
+  /** 今日の列だけ：明日の欄に出す習慣（毎年の日付を決めたもので、次の回が明日のもの。どれも auto） */
+  tomorrowHabits: HabitView[]
+  /** 今週の列だけ：来週の欄に出す習慣（毎年の日付を決めたもので、次の回が来週のもの。どれも auto） */
+  nextWeekHabits: HabitView[]
   /** この列の期間の、終えた習慣（卒業・お休み。新しく終えた順）。一番下の「これまでの習慣」に出す */
   ended: Habit[]
+}
+
+/** 毎年の日付を決めた習慣の「いまの回」 */
+export interface HabitOccurrence {
+  /** その回の日（月だけのものは、その月の 1 日） */
+  due: Date
+  /** その回が済みか */
+  checked: boolean
+  /** 時間軸で出す欄（期日つきのやることと同じ近さの決め方。1 年より先でも「1年」） */
+  list: PlaceTarget
+}
+
+/**
+ * 毎年の、日付（か月）を決めた習慣の「いまの回」（次の 1 回）。ほかの習慣は undefined。
+ * 時間軸では、この回だけを、近さに合う欄に 1 行で出す（1年 → 数か月 → 来週 → 今週 → 明日 → 今日）。
+ * - 今年の分がまだ: 今年の回（過ぎていれば、今日の欄に出たまま）。
+ *   ただし、過ぎていて、来年の回が 3 か月以内に近づいたら、来年の回に切り替える（1 年近く前の分を、いつまでも出さない）
+ * - 今年の分を、今日チェックした: 今日のあいだは、今年の回を、その欄に済みで残す（外せるように）
+ * - 今年の分は済み（今日より前にチェックした）: 来年の回
+ */
+export function yearlyOccurrence(habit: Habit, now: Date): HabitOccurrence | undefined {
+  if (!isYearlyDated(habit)) return undefined
+  const thisYear = yearlyDate(habit, now.getFullYear())
+  const nextYear = yearlyDate(habit, now.getFullYear() + 1)
+  if (!thisYear || !nextYear) return undefined
+  const today = dayKey(now)
+  const doneThis = habitDoneInPeriod(habit, thisYear)
+  const doneToday = (habit.history ?? []).includes(today) || (!!habit.checkedAt && dayKey(new Date(habit.checkedAt)) === today)
+  // 今年の回が過ぎたか（月だけのものは、その月が終わったか）
+  const past = isMonthOnly(habit) ? now.getMonth() > thisYear.getMonth() : dayKey(thisYear) < today
+  const nextIsNear = (daysUntil(dayKey(nextYear), now) ?? Infinity) <= 92
+  const due = (doneThis ? !doneToday : past && nextIsNear) ? nextYear : thisYear
+  return { due, checked: habitDoneInPeriod(habit, due), list: occurrenceList(habit, due, now) }
+}
+
+/** その回を出す欄（期日つきのやることと同じ近さの決め方。月だけのものは、その月に入ったら数か月） */
+function occurrenceList(habit: Habit, due: Date, now: Date): PlaceTarget {
+  const key = dayKey(due)
+  const days = daysUntil(key, now) ?? 0
+  if (isMonthOnly(habit)) return days <= 92 ? 'month' : 'year'
+  if (days <= 0) return 'today'
+  if (days === 1) return 'tomorrow'
+  const h = horizonForDue(key, now)
+  if (h === 'week') return goalDueNextWeek(key, now) ? 'nextweek' : 'week'
+  // 1 年より先（今年の分を早めに済ませたとき など）も、1年の欄
+  return h === 'month' ? 'month' : 'year'
 }
 
 export function buildColumns(data: PlannerData, now: Date): ColumnView[] {
@@ -306,6 +356,21 @@ export function buildColumns(data: PlannerData, now: Date): ColumnView[] {
     }
   }
 
+  // 終えた習慣（卒業・お休み）は、チェックの一覧には出さない
+  const liveHabits = data.habits.filter((x) => !x.endedAt)
+  // 毎年の日付を決めた習慣の「いまの回」（次の 1 回と、出す欄）
+  const occurrences = new Map<string, HabitOccurrence>()
+  for (const habit of liveHabits) {
+    const turn = yearlyOccurrence(habit, now)
+    if (turn) occurrences.set(habit.id, turn)
+  }
+  /** いまの回が、その欄（明日・来週）にある習慣。この列に下ろしたやることがあれば、そちらだけを出す */
+  const turnsIn = (list: PlaceTarget): Habit[] =>
+    liveHabits
+      .filter((x) => occurrences.get(x.id)?.list === list)
+      .filter((x) => activeHabitChild(x, data.tasks, now)?.horizon !== listColumn(list))
+      .sort(byOrder)
+
   return HORIZONS.map((h) => {
     const visible = data.tasks.filter((t) => effectiveHorizon(t, now) === h && isVisible(t, now))
     const main = h === 'today' ? visible.filter((t) => !isForTomorrow(t, now)) : h === 'week' ? visible.filter((t) => !isForNextWeek(t, now)) : visible
@@ -313,9 +378,18 @@ export function buildColumns(data: PlannerData, now: Date): ColumnView[] {
     const nextWeek = h === 'week' ? visible.filter((t) => isForNextWeek(t, now)) : []
     const habitPeriod = HORIZON_HABIT_PERIOD[h]
     const habitView = (habit: Habit, auto: boolean, dueDay?: Date): HabitView => {
+      // 毎年の日付を決めたものは、どの欄でも「いまの回」（次の 1 回）で見る
+      const turn = occurrences.get(habit.id)
+      if (turn) dueDay = turn.due
       // 「その日」で出している前の期間（先月など）の分は、その期間のチェックで見る
       // ◯か月ごとは、どの列でも「前にやってから」で見る
-      const checked = isRolling(habit) ? habitChecked(habit, now) : auto && dueDay ? habitDoneInPeriod(habit, dueDay) : habitChecked(habit, now)
+      const checked = turn
+        ? turn.checked
+        : isRolling(habit)
+          ? habitChecked(habit, now)
+          : auto && dueDay
+            ? habitDoneInPeriod(habit, dueDay)
+            : habitChecked(habit, now)
       const child = activeHabitChild(habit, data.tasks, now)
       return {
         habit,
@@ -327,13 +401,20 @@ export function buildColumns(data: PlannerData, now: Date): ColumnView[] {
         dueDay: dueDay ?? whenDate(habit, now),
       }
     }
-    // 終えた習慣（卒業・お休み）は、チェックの一覧には出さない
-    const live = data.habits.filter((x) => !x.endedAt)
-    const own = habitPeriod ? live.filter((x) => x.period === habitPeriod).sort(byOrder).map((x) => habitView(x, false)) : []
-    // 毎月の習慣で「その日」が近いもの（今日の列: その日を過ぎてまだのもの／今週の列: その日が今週のもの）
+    const live = liveHabits
+    // 毎年の日付を決めたものは、次の回が「1年」の欄にあるときだけ、1年の列に並べる（近づいたら、近い欄へ 1 行だけ出す）
+    const own = habitPeriod
+      ? live
+          .filter((x) => x.period === habitPeriod && (!occurrences.has(x.id) || occurrences.get(x.id)!.list === h))
+          .sort(byOrder)
+          .map((x) => habitView(x, false))
+      : []
+    // 毎月の習慣で「その日」が近いもの（今日の列: その日を過ぎてまだのもの／今週の列: その日が今週のもの）と、
+    // 毎年の日付を決めたもので、次の回がこの列のもの
     const autos: HabitView[] = []
     for (const habit of live.filter((x) => x.period !== habitPeriod).sort(byOrder)) {
-      const due = autoDue(habit, h, now)
+      const turn = occurrences.get(habit.id)
+      const due = turn ? (turn.list === h ? turn.due : undefined) : autoDue(habit, h, now)
       if (!due) continue
       // この列に下ろしたもの（やること）があれば、そちらだけを出す（同じものを 2 行出さない）
       const copy = activeHabitChild(habit, data.tasks, now)
@@ -348,6 +429,8 @@ export function buildColumns(data: PlannerData, now: Date): ColumnView[] {
       tasks: numbered(main).map(({ task, label }) => view(task, label)),
       tomorrow: numbered(tomorrow).map(({ task, label }) => view(task, label)),
       nextWeek: numbered(nextWeek).map(({ task, label }) => view(task, label)),
+      tomorrowHabits: h === 'today' ? turnsIn('tomorrow').map((x) => habitView(x, true)) : [],
+      nextWeekHabits: h === 'week' ? turnsIn('nextweek').map((x) => habitView(x, true)) : [],
       ended: habitPeriod ? endedHabits(data.habits.filter((x) => x.period === habitPeriod)) : [],
     }
   })

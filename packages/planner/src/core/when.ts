@@ -122,6 +122,19 @@ export function habitDoneInPeriod(h: Habit, day: Date): boolean {
   return (h.history ?? []).some((d) => typeof d === 'string' && periodKey(h.period, dayDate(d)) === key)
 }
 
+/**
+ * 毎年の、日付（か月）を決めた習慣か。
+ * 時間軸では、くり返す期日つきのやることのように、**次の 1 回だけ**を、近さに合う欄に 1 行で出す（logic の yearlyOccurrence）
+ */
+export function isYearlyDated(h: Habit): boolean {
+  return h.period === 'year' && !!parseYearDay(h.yearDay)
+}
+
+/** 毎年の「その日」の、その年の日付（日が無い月は月末に寄せる。月だけのときは 1 日） */
+export function yearlyDate(h: Habit, year: number): Date | undefined {
+  return yearDate(h, year)
+}
+
 /** 毎年の「その日」の、その年の日付（日が無い月は月末に寄せる。月だけのときは 1 日） */
 function yearDate(h: Habit, year: number): Date | undefined {
   const y = parseYearDay(h.yearDay)
@@ -144,12 +157,15 @@ function datesInWeek(h: Habit, now: Date): Date[] {
 
 /**
  * その列に、自動で出す「その日」（出さないなら undefined）。その日の期間に、もうチェックしていれば出さない
- * - 今日: 毎月の日・毎週の曜日・毎年の日付が、今日か、過ぎていてまだのとき（今の期間の分）
- * - 今週: 毎月の日・毎年の日付が、今週のとき（週が月・年をまたぐときは、両方の分）
- * - 数か月: 毎年の日付・月が、今月のとき
+ * - 今日: 毎月の日・毎週の曜日が、今日か、過ぎていてまだのとき（今の期間の分）
+ * - 今週: 毎月の日が、今週のとき（週が月をまたぐときは、両方の分）
+ * - ◯か月ごと: 「まだ」に戻ってから、期日の週は今週、期日の日からは今日
+ * - 毎年の日付（月）を決めたものは、ここでは出さない（yearlyOccurrence で、次の 1 回を 1 行だけ出す）
  */
 export function autoDue(h: Habit, column: BoardHorizon, now: Date): Date | undefined {
   if (!hasWhen(h) || h.period === 'day') return undefined
+  // 毎年の日付（月）を決めたものは、ここでは扱わない（次の 1 回を、近さに合う欄に 1 行だけ出す。logic の yearlyOccurrence）
+  if (isYearlyDated(h)) return undefined
   // ◯か月ごと: 「まだ」に戻ってから（済みの間は出さない）。期日の週は今週、期日の日から（過ぎても）は今日
   if (isRolling(h)) {
     const due = rollingDue(h)!
