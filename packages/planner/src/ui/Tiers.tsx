@@ -105,6 +105,7 @@ export function TiersDialog({ habit, onClose, onSave }: { habit: Habit; onClose:
                 maxLength={TIER_TEXT_LIMIT}
                 placeholder={example}
                 autoFocus={i === 0}
+                data-autofocus={i === 0 ? '' : undefined}
                 onChange={(e) => setValues((v) => ({ ...v, [key]: e.target.value }))}
               />
             </label>

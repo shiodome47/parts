@@ -159,7 +159,7 @@ export function RollingDialog({ habit, now, onClose, onSave }: { habit: Habit; n
             間隔を決める
           </button>
           <button type="button" role="radio" aria-checked={!on} className={`pl-button pl-rolling-choice${on ? '' : ' pl-rolling-choice-on'}`} onClick={() => setOn(false)}>
-            決めない（{PERIOD_NAME[startUnit]}）
+            決めない（{PERIOD_NAME[habit.period]}）
           </button>
         </div>
         {on && (

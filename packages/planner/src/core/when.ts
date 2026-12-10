@@ -49,12 +49,22 @@ export function addEvery(d: Date, n: number, unit: EveryUnit): Date {
   return unit === 'day' ? addDays(d, n) : unit === 'week' ? addDays(d, n * 7) : addMonths(d, n)
 }
 
-/** 前にやった日（いちばん新しいチェックの日。まだ 1 回もやっていなければ undefined） */
-export function rollingLast(h: Habit): Date | undefined {
-  const days = (h.history ?? []).filter((d) => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d))
+/** YYYY-MM-DD の形で、暦にある日か（2026-13-45 のようなものは、日付として読まない） */
+function isDayKey(d: unknown): d is string {
+  return typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) && dayKey(dayDate(d)) === d
+}
+
+/** チェックした日（記録 history と、今のチェック checkedAt の日。暦にある日だけ） */
+function checkDays(h: Habit): string[] {
+  const days = (h.history ?? []).filter(isDayKey)
   const at = h.checkedAt ? new Date(h.checkedAt) : undefined
   if (at && !Number.isNaN(at.getTime())) days.push(dayKey(at))
-  const last = days.sort().pop()
+  return days
+}
+
+/** 前にやった日（いちばん新しいチェックの日。まだ 1 回もやっていなければ undefined） */
+export function rollingLast(h: Habit): Date | undefined {
+  const last = checkDays(h).sort().pop()
   return last ? dayDate(last) : undefined
 }
 
@@ -66,17 +76,14 @@ export function rollingDue(h: Habit): Date | undefined {
 
 /**
  * 習慣が、今、済みか。
- * - 毎日・毎週・毎月・毎年: 今の期間（今日・今週・今月・今年）にチェックしたか
+ * - 毎日・毎週・毎月・毎年: 今の期間（今日・今週・今月・今年）にチェックがあるか
+ *   （今のチェック checkedAt か、日ごとの記録 history。毎月の「その日」を、前の月のうちに早めにチェックした分も、その月の済みに数える）
  * - ◯日ごと・◯週間ごと・◯か月ごと: 今日チェックしたか（次の日からは、次の回が「まだ」で出る）
  */
 export function habitChecked(h: Habit, now: Date): boolean {
-  if (!isRolling(h)) {
-    if (!h.checkedAt) return false
-    const at = new Date(h.checkedAt)
-    return !Number.isNaN(at.getTime()) && periodKey(h.period, at) === periodKey(h.period, now)
-  }
-  const last = rollingLast(h)
-  return !!last && dayKey(last) === dayKey(now)
+  if (!isRolling(h)) return habitDoneInPeriod(h, now)
+  // 「いちばん新しい記録が今日か」では見ない（ほかの端末の時計のずれで、先の日の記録があっても、今日の付け外しができるように）
+  return checkDays(h).includes(dayKey(now))
 }
 
 /** 'MM-DD' / 'MM' を読む。形が違えば null */
@@ -109,7 +116,8 @@ export function whenLabel(h: Habit): string | undefined {
   if (h.period === 'month') return dayLabel(h.day!)
   if (h.period === 'week') return `${WEEKDAYS[h.weekday!]}曜`
   const y = parseYearDay(h.yearDay)!
-  return y.day ? `${y.month}/${y.day}` : `${y.month}月`
+  // その月に無い日（2/30・11/31）は、月末に寄せて出す（回の日付も、月末に寄せている。2 月は 29 日まで）
+  return y.day ? `${y.month}/${Math.min(y.day, new Date(2024, y.month, 0).getDate())}` : `${y.month}月`
 }
 
 /** 今の期間の「その日」（毎年の月だけのときは、その月の 1 日） */
@@ -137,7 +145,7 @@ export function habitDoneInPeriod(h: Habit, day: Date): boolean {
   const key = periodKey(h.period, day)
   const at = h.checkedAt ? new Date(h.checkedAt) : undefined
   if (at && !Number.isNaN(at.getTime()) && periodKey(h.period, at) === key) return true
-  return (h.history ?? []).some((d) => typeof d === 'string' && periodKey(h.period, dayDate(d)) === key)
+  return (h.history ?? []).some((d) => isDayKey(d) && periodKey(h.period, dayDate(d)) === key)
 }
 
 /**

@@ -1,6 +1,6 @@
 import { Check, CornerUpLeft, FileText, X } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { dayKey, dueLabelWeekday, periodHorizon } from '../core'
+import { dayKey, dueLabelWeekday, periodHorizon, undoChanges } from '../core'
 import { HORIZON_NAME, PERIOD_NAME, PLACE_LABEL, PLACED_MARK, PRIORITY_NAME } from '../core'
 import {
   habitPlaceTargets,
@@ -31,7 +31,8 @@ import { DueChip } from './DueChip'
 import { WhenSelect } from './WhenSelect'
 import { levelClass, TierLine, useTiersMenu } from './Tiers'
 import { useProjectMenu } from './ProjectPick'
-import { isMonthOnly, isYearlyDated, whenLabel } from '../core'
+import { useNotice } from './notice'
+import { isMonthOnly, isRolling, isYearlyDated, whenLabel } from '../core'
 import { NoteDialog, useClickOrDouble } from './NoteDialog'
 import { useHabitEnd } from './EndedHabits'
 import { CountControl, useCountMenu } from './Count'
@@ -265,9 +266,17 @@ export function HabitRow({
   const end = useHabitEnd(habit, data, apply)
   // 3 段階（低・中・上）。「その日」で出している前・次の期間の分は、その期間のチェックの段階
   const tiers = useTiersMenu(habit, apply)
-  const levelDay = auto && dueDay ? dueDay : now
+  // 間隔のあるもの（◯日ごと など）は、期日ではなく、チェックした日（今日）に記録するので、今日の段階
+  const levelDay = auto && dueDay && !isRolling(habit) ? dueDay : now
   // プロジェクトへ入れる・移す・外す
   const projectMenu = useProjectMenu(habit, data, apply, now)
+  // やることに移す: 習慣（と、チェックの記録）は消えるので、下の知らせから取り消せるようにする
+  const notify = useNotice()
+  const moveToTask = () => {
+    const changes = habitToTask(data, habit, now)
+    apply(changes)
+    notify({ text: `「${habit.title}」を、やることに移しました`, undo: () => apply(undoChanges(data, changes, new Date())) })
+  }
   const title = renaming ? (
     <InlineInput
       initial={habit.title}
@@ -340,7 +349,8 @@ export function HabitRow({
         )
       )}
       {dayEditing && habit.period === 'year' && (
-        <button type="button" className="pl-place-button" onClick={() => setDayEditing(false)}>
+        // 選んでいる間は、いつも見せる（行にマウスが無いと、終えるボタンが見えなくなっていた）
+        <button type="button" className="pl-place-button pl-place-button-on" onClick={() => setDayEditing(false)}>
           決定
         </button>
       )}
@@ -366,7 +376,7 @@ export function HabitRow({
           ...projectMenu.items,
           'separator',
           ...checkDay.items,
-          { label: 'やることに移す（1 回で終わるもの）', onSelect: () => apply(habitToTask(data, habit, now)) },
+          { label: 'やることに移す（1 回で終わるもの）', onSelect: moveToTask },
           end.items[0],
           'separator',
           end.items[1],
@@ -413,8 +423,10 @@ export function InlineInput({ initial, label, onDone }: { initial: string; label
       aria-label={label}
       onChange={(e) => setValue(e.target.value)}
       onKeyDown={(e) => {
-        if (e.key === 'Enter' && !e.nativeEvent.isComposing) finish(value)
-        if (e.key === 'Escape') finish(initial)
+        // 日本語の変換の途中（確定の Enter・取り消しの Esc）では、終えない（Safari は、確定の Enter を、変換が終わったあとに送ることがあるので、229 も見る）
+        const composing = e.nativeEvent.isComposing || e.keyCode === 229
+        if (e.key === 'Enter' && !composing) finish(value)
+        if (e.key === 'Escape' && !composing) finish(initial)
       }}
       onBlur={() => finish(value)}
     />

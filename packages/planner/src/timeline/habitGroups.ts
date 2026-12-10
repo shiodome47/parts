@@ -19,10 +19,13 @@ export interface HabitGroup {
  * - single: まとめないもの（今までの順のまま）／groups: プロジェクトの画面の並び（左上から右へ。テーマの中のものはテーマのすぐ後ろ）
  */
 export function groupHabits(views: HabitView[], data: PlannerData, min = 2): { single: HabitView[]; groups: HabitGroup[] } {
-  const counts = new Map<string, number>()
-  for (const v of views) if (!v.auto && v.habit.projectId) counts.set(v.habit.projectId, (counts.get(v.habit.projectId) ?? 0) + 1)
-  const grouped = (v: HabitView) => !v.auto && !!v.habit.projectId && (counts.get(v.habit.projectId) ?? 0) >= min
   const order = projectsInReadingOrder(projectCards(data, topProjects(data))).flatMap((p) => [p, ...childProjects(data, p.id)])
+  // プロジェクトが見つからない習慣（同期の行き違いで、プロジェクトだけ消えた など）は、まとめない（行が出なくなるので）
+  const known = new Set(order.map((p) => p.id))
+  const inProject = (v: HabitView) => !v.auto && !!v.habit.projectId && known.has(v.habit.projectId)
+  const counts = new Map<string, number>()
+  for (const v of views) if (inProject(v)) counts.set(v.habit.projectId!, (counts.get(v.habit.projectId!) ?? 0) + 1)
+  const grouped = (v: HabitView) => inProject(v) && (counts.get(v.habit.projectId!) ?? 0) >= min
   const groups = order
     .map((project) => {
       const mine = views.filter((v) => grouped(v) && v.habit.projectId === project.id)
