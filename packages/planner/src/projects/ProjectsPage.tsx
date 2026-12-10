@@ -1,4 +1,4 @@
-import { Check, GripVertical, Plus, Sun, X } from 'lucide-react'
+import { Check, ChevronRight, ChevronsDownUp, ChevronsUpDown, GripVertical, Plus, Sun, X } from 'lucide-react'
 import { verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { SortableList, useLampSensors, useSortableRow } from '../ui/dnd'
 import { CardBoard, type CardBoardCardState } from 'linkshelf'
@@ -57,6 +57,31 @@ const TODAY_KEY = 'planner:projectsToday'
 /** 「今日」を目立たせているときの、今日のもの（目立たせていなければ null） */
 const TodayContext = createContext<TodayMarks | null>(null)
 
+/**
+ * ルーチン目標をたたんでいるか（プロジェクトごと。この端末だけに覚えておく）。
+ * 決めていないプロジェクトは、ルーチン目標があれば開き、無ければたたむ（期日目標だけのプロジェクトは、見出しの 1 行だけ）
+ */
+const ROUTINE_FOLD_KEY = 'planner:routineFold'
+type FoldChoice = 'open' | 'folded'
+type FoldMap = Record<string, FoldChoice>
+
+function readRoutineFold(): FoldMap {
+  try {
+    const v: unknown = JSON.parse(safeLocalStore.get(ROUTINE_FOLD_KEY) ?? '{}')
+    if (!v || typeof v !== 'object' || Array.isArray(v)) return {}
+    return Object.fromEntries(Object.entries(v).filter(([, c]) => c === 'open' || c === 'folded')) as FoldMap
+  } catch {
+    return {}
+  }
+}
+
+/** たたんでいるか（count: 続けているルーチン目標の数） */
+function routineFolded(choice: FoldMap, id: string, count: number): boolean {
+  return (choice[id] ?? (count > 0 ? 'open' : 'folded')) === 'folded'
+}
+
+const RoutineFoldContext = createContext<{ choice: FoldMap; set: (id: string, c: FoldChoice) => void }>({ choice: {}, set: () => {} })
+
 /** そのプロジェクト（ids）の、今日のものの数と、まだの数 */
 function todayCount(data: PlannerData, marks: TodayMarks, ids: Set<string>): { total: number; left: number } {
   let total = 0
@@ -93,8 +118,9 @@ function useTodayNone(data: PlannerData, ids: string[]): boolean {
 
 /**
  * プロジェクト。1 枚のカードが 1 つのプロジェクト（または「英語」「自治会」のような続けていくテーマ）で、
- * 「期日目標」（期日つきのやること。期日から自動で時間軸の列に出る。優先度は時間軸で変える）と
- * 「ルーチン目標」（毎日・毎週…の習慣。時間軸の同じ期間の列に並ぶ）の 2 本柱。
+ * 「ルーチン目標」（毎日・毎週…の習慣。時間軸の同じ期間の列に並ぶ）と
+ * 「期日目標」（期日つきのやること。期日から自動で時間軸の列に出る。優先度は時間軸で変える）の 2 本柱。
+ * 並びは、時間軸の列と同じ（上にルーチン目標、下に期日目標）。ルーチン目標は、見出しを押すと、たたんでおける。
  * テーマのカードの中には、プロジェクト（防災イベントの開催 など）を入れられる。
  */
 export function ProjectsPage({ data, store, now }: { data: PlannerData; store: PlannerStore; now: Date }) {
@@ -112,6 +138,30 @@ export function ProjectsPage({ data, store, now }: { data: PlannerData; store: P
       return !on
     })
   }
+  // ルーチン目標をたたむ・開く（プロジェクトごと。消したプロジェクトの分は、書くときに捨てる）
+  const [fold, setFold] = useState(readRoutineFold)
+  const saveFold = (change: (m: FoldMap) => void) => {
+    const known = new Set(data.projects.map((p) => p.id))
+    const next = Object.fromEntries(Object.entries(readRoutineFold()).filter(([id]) => known.has(id))) as FoldMap
+    change(next)
+    safeLocalStore.set(ROUTINE_FOLD_KEY, JSON.stringify(next))
+    setFold(next)
+  }
+  const foldStore = { choice: fold, set: (id: string, c: FoldChoice) => saveFold((m) => void (m[id] = c)) }
+  // 続けているルーチン目標のあるプロジェクト（まとめて、たたむ・開く相手）
+  const routineCount = new Map<string, number>()
+  for (const h of data.habits) if (h.projectId && !h.endedAt) routineCount.set(h.projectId, (routineCount.get(h.projectId) ?? 0) + 1)
+  const withRoutines = data.projects.filter((p) => routineCount.has(p.id))
+  const anyOpen = withRoutines.some((p) => !routineFolded(fold, p.id, routineCount.get(p.id) ?? 0))
+  const foldAll = () =>
+    saveFold((m) => {
+      // たたむ: どれも見出しの 1 行に。開く: ルーチン目標のあるものを開く（無いものは、決めていない形＝たたんだまま）
+      for (const p of data.projects) {
+        if (anyOpen) m[p.id] = 'folded'
+        else if (routineCount.has(p.id)) m[p.id] = 'open'
+        else delete m[p.id]
+      }
+    })
   const addCard = adding ? (
     <section className="pl-project pl-project-new">
       <AddInput
@@ -152,6 +202,17 @@ export function ProjectsPage({ data, store, now }: { data: PlannerData; store: P
           今日
           {todayOn && <span className="pl-today-toggle-left">{allLeft ? `あと ${allLeft}` : '✓'}</span>}
         </button>
+        {withRoutines.length > 0 && (
+          <button
+            type="button"
+            className="pl-today-toggle pl-fold-all"
+            title={anyOpen ? 'どのプロジェクトも、ルーチン目標をたたむ（期日目標を見わたす）' : 'ルーチン目標を、開く'}
+            onClick={foldAll}
+          >
+            {anyOpen ? <ChevronsDownUp aria-hidden="true" /> : <ChevronsUpDown aria-hidden="true" />}
+            {anyOpen ? 'ルーチンをたたむ' : 'ルーチンを開く'}
+          </button>
+        )}
         {todayOn && <span className="pl-note pl-today-hint">今日の列に出ているものを目立たせています</span>}
       </div>
       {/*
@@ -159,6 +220,7 @@ export function ProjectsPage({ data, store, now }: { data: PlannerData; store: P
         並べ方とドラッグは linkshelf の <CardBoard>（棚と同じ）。カードは列ごとに上から詰める
       */}
       <TodayContext.Provider value={marks}>
+      <RoutineFoldContext.Provider value={foldStore}>
       <CardBoard
         className={todayOn ? 'pl-projects pl-projects-today' : 'pl-projects'}
         columnClassName="pl-projects-col"
@@ -175,6 +237,7 @@ export function ProjectsPage({ data, store, now }: { data: PlannerData; store: P
         }}
         renderCard={(card, state) => <ProjectCard project={card.project} data={data} store={store} now={now} drag={state} />}
       />
+      </RoutineFoldContext.Provider>
       </TodayContext.Provider>
     </>
   )
@@ -404,7 +467,7 @@ function colorItems(project: Project, apply: Apply): MenuItem[] {
   }))
 }
 
-/** 期日目標とルーチン目標（カードにも、テーマの中のプロジェクトにも） */
+/** ルーチン目標と期日目標（カードにも、テーマの中のプロジェクトにも）。時間軸の列と同じく、ルーチン目標が上 */
 function ProjectBody({
   project,
   data,
@@ -453,6 +516,13 @@ function ProjectBody({
     .sort((a, b) => PERIODS.indexOf(a.period) - PERIODS.indexOf(b.period) || a.order - b.order)
   const ended = endedHabits(mine)
   const empty = goals.length + done.length + mine.length === 0
+  // ルーチン目標をたたんでいるか（見出しを押して決める。決めていなければ、あれば開き、無ければたたむ）
+  const foldStore = useContext(RoutineFoldContext)
+  const folded = routineFolded(foldStore.choice, project.id, routines.length)
+  // たたんだ中の、今日のもの（「今日」を目立たせているときだけ）
+  const marks = useContext(TodayContext)
+  const todayIn = marks ? routines.filter((r) => marks.habits.has(r.id)) : []
+  const todayLeft = todayIn.filter((r) => !marks?.habits.get(r.id)).length
 
   if (compact && empty && !open) {
     return (
@@ -464,6 +534,60 @@ function ProjectBody({
 
   return (
     <>
+      {/* 時間軸の列と同じ並び: 上にルーチン目標（習慣）、下に期日目標（やること） */}
+      <div className="pl-block">
+        <h3 className="pl-block-title">
+          {/* 見出しを押すと、たたむ・開く（たたむと、数だけ。期日目標を見わたしやすい） */}
+          <button
+            type="button"
+            className={`pl-block-fold${folded ? '' : ' pl-block-fold-open'}`}
+            aria-expanded={!folded}
+            aria-label={`${project.name}のルーチン目標（${routines.length} 個）`}
+            title={folded ? 'ルーチン目標を開く' : 'ルーチン目標をたたむ'}
+            onClick={() => foldStore.set(project.id, folded ? 'open' : 'folded')}
+          >
+            <ChevronRight className="pl-block-fold-chevron" aria-hidden="true" />
+            ルーチン目標
+            {folded && <span className="pl-block-fold-count">（{routines.length}）</span>}
+          </button>
+          {/* たたんでいても、今日のものが中にあれば知らせる（「今日」を目立たせているとき） */}
+          {folded && todayIn.length > 0 && (
+            <span className={`pl-today-badge${todayLeft === 0 ? ' pl-today-badge-done' : ''}`}>{todayLeft ? `今日 あと ${todayLeft}` : '今日 ✓'}</span>
+          )}
+        </h3>
+        {!folded && (
+          <>
+            {/* 行をつかんで並べ替える（同じくり返しのものどうし。毎日は毎日の中で） */}
+            <SortableList
+              ids={routines.map((r) => r.id)}
+              strategy={verticalListSortingStrategy}
+              onMove={(a, o) => apply(reorderRoutine(data, a, o, new Date()))}
+            >
+              <ul className="pl-list">
+                {routines.map((r) => (
+                  <RoutineRow key={r.id} r={r} data={data} apply={apply} now={now} />
+                ))}
+              </ul>
+            </SortableList>
+            <div className="pl-add-row">
+              <AddInput
+                placeholder="＋ ルーチン目標を足す"
+                label={`${project.name}のルーチン目標を足す`}
+                onAdd={(title) => apply({ habits: [newHabit(data, { title, ...parseRepeat(period), projectId: project.id }, now)] })}
+              />
+              <select className="pl-select" value={period} onChange={(e) => setPeriod(e.target.value)} aria-label="足すルーチン目標のくり返し">
+                {REPEAT_VALUES.map((v) => (
+                  <option key={v} value={v}>
+                    {repeatValueName(v)}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <EndedHabits habits={ended} data={data} store={{ apply }} now={now} label="これまでのルーチン目標" />
+          </>
+        )}
+      </div>
+
       <div className="pl-block">
         <h3 className="pl-block-title">期日目標</h3>
         <ul className="pl-list">
@@ -507,37 +631,6 @@ function ProjectBody({
             </ul>
           </details>
         )}
-      </div>
-
-      <div className="pl-block">
-        <h3 className="pl-block-title">ルーチン目標</h3>
-        {/* 行をつかんで並べ替える（同じくり返しのものどうし。毎日は毎日の中で） */}
-        <SortableList
-          ids={routines.map((r) => r.id)}
-          strategy={verticalListSortingStrategy}
-          onMove={(a, o) => apply(reorderRoutine(data, a, o, new Date()))}
-        >
-          <ul className="pl-list">
-            {routines.map((r) => (
-              <RoutineRow key={r.id} r={r} data={data} apply={apply} now={now} />
-            ))}
-          </ul>
-        </SortableList>
-        <div className="pl-add-row">
-          <AddInput
-            placeholder="＋ ルーチン目標を足す"
-            label={`${project.name}のルーチン目標を足す`}
-            onAdd={(title) => apply({ habits: [newHabit(data, { title, ...parseRepeat(period), projectId: project.id }, now)] })}
-          />
-          <select className="pl-select" value={period} onChange={(e) => setPeriod(e.target.value)} aria-label="足すルーチン目標のくり返し">
-            {REPEAT_VALUES.map((v) => (
-              <option key={v} value={v}>
-                {repeatValueName(v)}
-              </option>
-            ))}
-          </select>
-        </div>
-        <EndedHabits habits={ended} data={data} store={{ apply }} now={now} label="これまでのルーチン目標" />
       </div>
     </>
   )
