@@ -30,6 +30,7 @@ import { useSortableRow } from './dnd'
 import { DueChip } from './DueChip'
 import { WhenSelect } from './WhenSelect'
 import { levelClass, TierLine, useTiersMenu } from './Tiers'
+import { useProjectMenu } from './ProjectPick'
 import { isMonthOnly, isYearlyDated, whenLabel } from '../core'
 import { NoteDialog, useClickOrDouble } from './NoteDialog'
 import { useHabitEnd } from './EndedHabits'
@@ -265,6 +266,8 @@ export function HabitRow({
   // 3 段階（低・中・上）。「その日」で出している前・次の期間の分は、その期間のチェックの段階
   const tiers = useTiersMenu(habit, apply)
   const levelDay = auto && dueDay ? dueDay : now
+  // プロジェクトへ入れる・移す・外す
+  const projectMenu = useProjectMenu(habit, data, apply, now)
   const title = renaming ? (
     <InlineInput
       initial={habit.title}
@@ -360,6 +363,7 @@ export function HabitRow({
             : []),
           ...rollingMenu.items,
           tiers.item,
+          ...projectMenu.items,
           'separator',
           ...checkDay.items,
           { label: 'やることに移す（1 回で終わるもの）', onSelect: () => apply(habitToTask(data, habit, now)) },
@@ -372,6 +376,7 @@ export function HabitRow({
       {tiers.dialog}
       {rollingMenu.dialog}
       {checkDay.dialog}
+      {projectMenu.dialog}
       <NoteDialog
         open={noteOpen}
         title={habit.title}
