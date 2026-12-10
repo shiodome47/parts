@@ -102,7 +102,8 @@ function rowHit(hit: Collision, after: boolean): Collision {
 export const boardCollisions: CollisionDetection = (args) => {
   const from = listOf(args.active)
   if (!from) return closestCenter(args)
-  const kind = from.slice(0, from.indexOf(':') + 1)
+  // 習慣は習慣の欄へ、やること（と、やることの欄の上に出しているルーチン slot:…）は、やることの欄へ
+  const kind = from.startsWith('habits:') ? 'habits:' : 'tasks:'
   const mine = args.droppableContainers.filter((c) => listOf(c)?.startsWith(kind))
   const pick = (role: Role, list?: ListKey): DroppableContainer[] => mine.filter((c) => roleOf(c) === role && (!list || listOf(c) === list))
   const zones = pick('zone')

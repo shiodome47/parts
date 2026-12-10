@@ -1328,6 +1328,19 @@ export function placeHabitDown(data: PlannerData, habit: Habit, target: PlaceTar
   return { tasks: [child], deleteTaskIds: existing && !existing.doneAt ? [existing.id, ...descendantsOf(data.tasks, existing.id, now)] : [] }
 }
 
+/**
+ * 「その日」が来て、やることの欄の上に出しているルーチンを、その欄のやることにする（優先度を決める・ドラッグで並べる）。
+ * 下ろすのと同じ（習慣はそのまま。終えたら、習慣のチェックが付く。その期間が過ぎて、まだなら、写しは消えて、ルーチンの行に戻る）。
+ * place: 落とした行（その行の優先度で、その位置へ）・優先度の帯（その優先度の一番下へ）。どちらも無ければ C の一番下
+ */
+export function placeHabitAt(data: PlannerData, habit: Habit, target: PlaceTarget, place: DropPlace, now: Date): Changes {
+  const down = placeHabitDown(data, habit, target, now)
+  const child = down.tasks?.[0]
+  if (!child) return down
+  const placed = placeInList(applyChanges(data, down), child.id, target, place, true, now)
+  return mergeTaskChanges(down, { tasks: placed })
+}
+
 /** 習慣のチェックを付ける・外す。下ろした先があれば、その「終えた」も合わせる */
 export function toggleHabitAll(data: PlannerData, habit: Habit, now: Date): Changes {
   const next = toggleHabit(habit, now)

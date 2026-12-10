@@ -6,6 +6,7 @@ import {
   habitPlaceTargets,
   habitToTask,
   placeDown,
+  placeHabitAt,
   placeHabitDown,
   placeTargets,
   quickTarget,
@@ -22,7 +23,7 @@ import {
   type HabitView,
   type TaskView,
 } from '../core'
-import { PRIORITIES, type BoardHorizon, type PlannerData, type Priority, type Project } from '../core'
+import { PRIORITIES, type BoardHorizon, type PlaceTarget, type PlannerData, type Priority, type Project } from '../core'
 import type { PlannerStore } from './types'
 import { Menu, type MenuItem } from './Menu'
 import { useDisplay } from './display'
@@ -236,6 +237,7 @@ export function HabitRow({
   store,
   now,
   column,
+  slot,
 }: {
   view: HabitView
   data: PlannerData
@@ -243,6 +245,11 @@ export function HabitRow({
   now: Date
   /** 出している列（「その日」で自動で出している行は、同じ習慣がいくつかの列に出るので、行の id を列ごとに分ける） */
   column?: string
+  /**
+   * やることの欄の上に出しているとき、その欄（今日・明日・今週 …）。
+   * ドラッグで、やることの並びへ落とせる。… のメニューで優先度を決められる（どちらも、その欄のやることになる）
+   */
+  slot?: PlaceTarget
 }) {
   const { habit, checked, project, faded, placedTo, auto, dueDay } = view
   const { simple } = useDisplay()
@@ -250,7 +257,8 @@ export function HabitRow({
   const [noteOpen, setNoteOpen] = useState(false)
   const [dayEditing, setDayEditing] = useState(false)
   // 「その日」で自動で出しているもの（毎月の習慣を今日・今週の列に出したもの）は並べ替えない
-  const sortable = useSortableRow(auto ? `auto-${column ? `${column}-` : ''}${habit.id}` : habit.id, renaming || auto)
+  // やることの欄の上に出しているものは、やることの並びへドラッグできる（落とすと、その欄のやることになる）
+  const sortable = useSortableRow(auto ? `auto-${column ? `${column}-` : ''}${habit.id}` : habit.id, renaming || (auto && !slot))
   const titleClicks = useClickOrDouble(() => setNoteOpen(true), () => setRenaming(true))
   const apply = (c: Parameters<PlannerStore['apply']>[0]) => void store.apply(c)
   const targets = auto ? [] : habitPlaceTargets(habit)
@@ -362,6 +370,25 @@ export function HabitRow({
       )}
       <Menu
         label={`「${habit.title}」の操作`}
+        // やることの欄の上に出しているもの: 優先度を選ぶと、その欄のやることになる（A1・B2 … と並ぶ。ドラッグで並べ替えられる）
+        header={
+          slot && !checked ? (
+            <div className="pl-menu-priorities" role="group" aria-label="優先度を決めて、やることにする">
+              {PRIORITIES.map((p) => (
+                <button
+                  key={p}
+                  type="button"
+                  className={`pl-pchip pl-p-${p}`}
+                  aria-pressed={false}
+                  title={`${PRIORITY_NAME[p]}にして、やることにする`}
+                  onClick={() => apply(placeHabitAt(data, habit, slot, { priority: p }, now))}
+                >
+                  {p}
+                </button>
+              ))}
+            </div>
+          ) : undefined
+        }
         items={[
           ...targets.map((t) => ({ label: PLACE_LABEL[t], onSelect: () => apply(placeHabitDown(data, habit, t, now)), disabled: checked })),
           ...(targets.length ? ['separator' as const] : []),

@@ -8,16 +8,19 @@ import {
   buildColumns,
   dropTask,
   emptyPriorityGaps,
+  habitPlaceTargets,
   listColumn,
   moveHabitToPeriod,
   newHabit,
   newTask,
+  placeHabitAt,
   reorderTasks,
   setPriority,
   taskDropBlock,
   taskDropTargets,
   type ColumnView,
   type DropBlock,
+  type Habit,
   type PlaceTarget,
   type TaskView,
 } from '../core'
@@ -64,6 +67,8 @@ function useOpenGroups(): [Set<string>, (key: string) => void] {
 const taskKey = (list: PlaceTarget): ListKey => `tasks:${list}`
 const habitKey = (period: Period): ListKey => `habits:${period}`
 const groupKey = (h: string, projectId: string) => `${h}:${projectId}`
+/** やることの欄の上に出しているルーチンの並びの名前（slot:today など） */
+const SLOT = 'slot:'
 
 /**
  * 習慣の欄に並べるもの（この列の期間の習慣）。
@@ -107,13 +112,44 @@ export function Board({ data, store, now }: { data: PlannerData; store: PlannerS
     return !col ? [] : list === 'tomorrow' ? col.tomorrow : list === 'nextweek' ? col.nextWeek : col.tasks
   }
 
+  /** やることの欄の上に出しているルーチンの行（欄の名前は slot:today など。行の id は auto-today-習慣の id） */
+  const slotHabit = (id: string, from: ListKey): Habit | undefined => {
+    if (!from.startsWith(SLOT)) return undefined
+    const prefix = `auto-${from.slice(SLOT.length)}-`
+    return id.startsWith(prefix) ? data.habits.find((x) => x.id === id.slice(prefix.length)) : undefined
+  }
+
   const targetsOf = (kind: 'task' | 'habit', id: string, from: ListKey): ListKey[] => {
+    // ルーチンの行は、下ろせる欄のやることへ（落とすと、そこのやることになる）
+    if (from.startsWith(SLOT)) {
+      const habit = slotHabit(id, from)
+      return habit ? habitPlaceTargets(habit).map(taskKey) : []
+    }
     if (kind === 'habit') return columns.flatMap((c) => (c.habitPeriod && habitKey(c.habitPeriod) !== from ? [habitKey(c.habitPeriod)] : []))
     const task = data.tasks.find((t) => t.id === id)
     return task ? taskDropTargets(data, task, now).map(taskKey) : []
   }
 
-  const dropTaskRow = ({ id, from, to, over }: BoardDrop) => {
+  /** ルーチンの行を、やることの並びへ落とした: その欄のやることにする（落とした行の優先度・位置へ。帯なら、その優先度の一番下） */
+  const dropSlotRow = ({ id, from, to, over }: BoardDrop) => {
+    const habit = slotHabit(id, from)
+    if (!habit || !to.startsWith('tasks:') || !targetsOf('task', id, from).includes(to)) return
+    const list = to.slice('tasks:'.length) as PlaceTarget
+    notify(null)
+    void store.apply(
+      placeHabitAt(
+        data,
+        habit,
+        list,
+        { ...(over.role === 'row' ? { overId: over.id, after: over.after } : {}), ...(over.role === 'priority' ? { priority: over.priority } : {}) },
+        now,
+      ),
+    )
+  }
+
+  const dropTaskRow = (drop: BoardDrop) => {
+    if (drop.from.startsWith(SLOT)) return dropSlotRow(drop)
+    const { id, from, to, over } = drop
     const task = data.tasks.find((t) => t.id === id)
     if (!task) return
     const list = to.slice('tasks:'.length) as PlaceTarget
@@ -177,8 +213,8 @@ export function Board({ data, store, now }: { data: PlannerData; store: PlannerS
 
   /** つかんでいる間、指に付いて動く写し（番号と名前だけ） */
   const ghost = (kind: 'task' | 'habit', id: string, into: boolean) => {
-    if (kind === 'habit') {
-      const habit = data.habits.find((x) => x.id === id)
+    if (kind === 'habit' || id.startsWith('auto-')) {
+      const habit = data.habits.find((x) => x.id === id) ?? data.habits.find((x) => id.endsWith(`-${x.id}`))
       return habit ? (
         <div className={`pl-drag-ghost${into ? ' pl-drag-ghost-into' : ''}`}>
           <span className="pl-title-text">{habit.title}</span>
@@ -437,14 +473,17 @@ function Column({
  * やることの欄に出す、ルーチンの行。
  * 列のやることの欄: ほかの期間のルーチンで「その日」が来たもの。明日・来週の欄: 毎年の日付を決めたもので、次の回が明日・来週のもの
  */
-function SlotHabits({ views, column, data, store, now }: { views: HabitView[]; column: string; data: PlannerData; store: PlannerStore; now: Date }) {
+function SlotHabits({ views, column, data, store, now }: { views: HabitView[]; column: PlaceTarget; data: PlannerData; store: PlannerStore; now: Date }) {
   if (views.length === 0) return null
+  // ドラッグで、やることの並びへ落とせるように（この並びの中での並べ替えはしない。落とすと、その欄のやることになる）
   return (
-    <ul className="pl-list pl-slot-habits">
-      {views.map((v) => (
-        <HabitRow key={`auto-${v.habit.id}`} view={v} data={data} store={store} now={now} column={column} />
-      ))}
-    </ul>
+    <SortableContext id={`${SLOT}${column}`} items={views.map((v) => `auto-${column}-${v.habit.id}`)} strategy={verticalListSortingStrategy}>
+      <ul className="pl-list pl-slot-habits">
+        {views.map((v) => (
+          <HabitRow key={`auto-${v.habit.id}`} view={v} data={data} store={store} now={now} column={column} slot={column} />
+        ))}
+      </ul>
+    </SortableContext>
   )
 }
 
