@@ -251,6 +251,44 @@
   font-weight: 600;
   letter-spacing: 0.04em;
 }
+/* 見出しを押して、たたむ・開く（プロジェクトのルーチン目標）。押しやすいよう、見出しより少し大きく取る */
+.planner .pl-block-fold {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 28px;
+  margin: -6px 0 -6px -6px;
+  padding: 2px 8px 2px 2px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  cursor: pointer;
+}
+.planner .pl-block-fold:hover {
+  background: var(--pl-panel-2);
+  color: var(--pl-text);
+}
+.planner .pl-block-fold:focus-visible {
+  outline: 2px solid var(--pl-accent);
+  outline-offset: -2px;
+}
+.planner .pl-block-fold-chevron {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  transition: transform 0.15s;
+}
+.planner .pl-block-fold-open .pl-block-fold-chevron {
+  transform: rotate(90deg);
+}
+.planner .pl-block-fold-count {
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+}
 .planner .pl-count {
   margin-left: auto;
   font-variant-numeric: tabular-nums;
@@ -1170,6 +1208,20 @@
 .planner .pl-rolling-preview {
   margin: 0;
 }
+/* 間隔の数と単位（[ 3 ] [か月] ごと） */
+.planner .pl-rolling-every {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.planner .pl-rolling-every .pl-rolling-count {
+  width: 5em;
+  text-align: right;
+}
+.planner .pl-rolling-every .pl-rolling-unit {
+  padding: 6px 8px;
+  font-size: 14px;
+}
 /* 「その日」で今日・今週の列に自動で出ている毎月の習慣 */
 .planner .pl-habit-auto .pl-square {
   border-style: dashed;
@@ -1941,7 +1993,8 @@
   display: none;
 }
 @media (prefers-reduced-motion: reduce) {
-  .planner .pl-habit-group-chevron {
+  .planner .pl-habit-group-chevron,
+  .planner .pl-block-fold-chevron {
     transition: none;
   }
 }

@@ -386,6 +386,8 @@ function Column({
       {h === 'today' && (
         <DropZone list={taskKey('tomorrow')} column={h} className="pl-block pl-tomorrow">
           <h3 className="pl-block-title">明日</h3>
+          {/* 毎年の日付を決めたルーチンで、次の回が明日のもの（並べ替えはしない） */}
+          <SlotHabits views={col.tomorrowHabits} column="tomorrow" data={data} store={store} now={now} />
           <TaskGroups list="tomorrow" views={col.tomorrow} data={data} store={store} now={now} />
           <AddInput
             placeholder="＋ 明日やることを足す"
@@ -402,6 +404,8 @@ function Column({
       {h === 'week' && (
         <DropZone list={taskKey('nextweek')} column={h} className="pl-block pl-tomorrow">
           <h3 className="pl-block-title">来週</h3>
+          {/* 毎年の日付を決めたルーチンで、次の回が来週のもの（並べ替えはしない） */}
+          <SlotHabits views={col.nextWeekHabits} column="nextweek" data={data} store={store} now={now} />
           <TaskGroups list="nextweek" views={col.nextWeek} data={data} store={store} now={now} />
           <AddInput
             placeholder="＋ 来週やることを足す"
@@ -415,6 +419,18 @@ function Column({
         </DropZone>
       )}
     </section>
+  )
+}
+
+/** 明日・来週の欄に出す、ルーチンの行（毎年の日付を決めたもので、次の回が明日・来週のもの） */
+function SlotHabits({ views, column, data, store, now }: { views: HabitView[]; column: string; data: PlannerData; store: PlannerStore; now: Date }) {
+  if (views.length === 0) return null
+  return (
+    <ul className="pl-list pl-slot-habits">
+      {views.map((v) => (
+        <HabitRow key={`auto-${v.habit.id}`} view={v} data={data} store={store} now={now} column={column} />
+      ))}
+    </ul>
   )
 }
 

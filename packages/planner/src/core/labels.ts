@@ -1,6 +1,6 @@
 import type { BoardHorizon, Habit, HabitLevel, HabitTiers, Horizon, Period, Priority } from './types'
 import type { PlaceTarget } from './logic'
-import { isRolling } from './when'
+import { isRolling, type EveryUnit } from './when'
 
 /**
  * 列の名前。「1年」は、向こう 1 年くらいまでのもの（期日が 3 か月より先〜1 年以内）を置く列
@@ -62,14 +62,19 @@ export const PERIOD_NAME: Record<Period, string> = {
   year: '毎年',
 }
 
-/** 「◯か月ごと」の名前（2か月ごと・3か月ごと・半年ごと …） */
-export function everyName(every: number): string {
-  return every === 6 ? '半年ごと' : every === 12 ? '1年ごと' : `${every}か月ごと`
+/** 間隔の単位の名前（5 日ごと の「日」など） */
+export const EVERY_UNIT_NAME: Record<EveryUnit, string> = { day: '日', week: '週間', month: 'か月' }
+
+/** 間隔の名前（5日ごと・3週間ごと・2か月ごと・半年ごと …）。unit を決めなければ、か月 */
+export function everyName(every: number, unit: EveryUnit = 'month'): string {
+  if (unit === 'month' && every === 6) return '半年ごと'
+  if (unit === 'month' && every === 12) return '1年ごと'
+  return `${every}${EVERY_UNIT_NAME[unit]}ごと`
 }
 
-/** 習慣のくり返しの名前（毎日・毎週・毎月・毎年。◯か月ごとの習慣は「3か月ごと」など） */
+/** 習慣のくり返しの名前（毎日・毎週・毎月・毎年。間隔のある習慣は「5日ごと」「3か月ごと」など） */
 export function repeatName(habit: Habit): string {
-  return isRolling(habit) ? everyName(habit.every!) : PERIOD_NAME[habit.period]
+  return isRolling(habit) ? everyName(habit.every!, habit.period as EveryUnit) : PERIOD_NAME[habit.period]
 }
 
 /** 3 段階の名前 */

@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { addDays, checkDayIn, dayKey, dueLabelWeekday, habitChecked, isRolling, rollingLast, setDoneDay, setHabitCheckDay, undoChanges } from '../core'
+import { addDays, checkDayIn, dayKey, dueLabelWeekday, habitChecked, isRolling, periodKey, rollingLast, setDoneDay, setHabitCheckDay, undoChanges } from '../core'
 import type { Changes, Habit, PlannerData, Task } from '../core'
 import type { MenuItem } from './Menu'
 import type { PlannerStore } from './types'
@@ -107,7 +107,9 @@ export function useDoneDayMenu(task: Task, data: PlannerData, apply: Apply, now:
 export function useCheckDayMenu(habit: Habit, data: PlannerData, apply: Apply, now: Date, dueDay?: Date): { items: MenuItem[]; dialog: ReactNode } {
   const [open, setOpen] = useState(false)
   const applyOnDay = useApplyOnDay(data, apply, now)
-  if (habit.endedAt) return { items: [], dialog: null }
+  // 行に出しているのが、先の期間の回（毎年のもので、来年の回）のときは、前の日に付けるものが無いので出さない
+  const ahead = !!dueDay && !isRolling(habit) && periodKey(habit.period, dueDay) > periodKey(habit.period, now)
+  if (habit.endedAt || ahead) return { items: [], dialog: null }
   const today = dayKey(now)
   const checked = habitChecked(habit, now)
   const rolling = isRolling(habit)

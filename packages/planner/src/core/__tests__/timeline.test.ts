@@ -599,21 +599,28 @@ describe('毎週の曜日・毎年の日付や月', () => {
     expect(autos(done, 'today', new Date(2026, 10, 21, 9))).toEqual([])
   })
 
-  it('毎年・日付: その日がある週は今週の列に、その日からは今日の列に、その月は数か月の列にも', () => {
+  it('毎年・日付: 次の 1 回だけを、近さに合う列に 1 行で出す（その週は今週だけ、その日からは今日だけ）', () => {
     const d = habit('母誕生日', 'year', { yearDay: '11-20' })
+    // 11/17（火）: 11/20 は今週。今週の列にだけ出る（数か月・1年には出さない）
     expect(autos(d, 'week')).toEqual(['母誕生日'])
     expect(autos(d, 'today')).toEqual([])
+    expect(autos(d, 'month')).toEqual([])
+    expect(col(d, 'year').habits).toEqual([])
+    // その日からは、今日の列だけ（過ぎても、済ませるまで）
     expect(autos(d, 'today', new Date(2026, 10, 20, 9))).toEqual(['母誕生日'])
-    expect(autos(d, 'month')).toEqual(['母誕生日'])
-    expect(autos(d, 'month', new Date(2026, 11, 1, 9))).toEqual([])
+    expect(autos(d, 'week', new Date(2026, 10, 20, 9))).toEqual([])
+    expect(autos(d, 'today', new Date(2026, 11, 1, 9))).toEqual(['母誕生日'])
   })
 
-  it('毎年・月だけ: その月のあいだ、数か月の列に出る（今日・今週には出さない）', () => {
+  it('毎年・月だけ: その月が 3 か月以内に近づいたら、数か月の列に出る（今日・今週には出さない）', () => {
     const d = habit('車検', 'year', { yearDay: '11' })
     expect(autos(d, 'month')).toEqual(['車検'])
     expect(autos(d, 'week')).toEqual([])
     expect(autos(d, 'today')).toEqual([])
-    expect(autos(d, 'month', new Date(2026, 9, 5))).toEqual([])
+    // 10 月（11/1 まで 27 日）も、数か月の列。7 月（3 か月より先）は、1年の列
+    expect(autos(d, 'month', new Date(2026, 9, 5))).toEqual(['車検'])
+    expect(autos(d, 'month', new Date(2026, 6, 5))).toEqual([])
+    expect(col(d, 'year', new Date(2026, 6, 5)).habits.map((v) => v.habit.title)).toEqual(['車検'])
   })
 
   it('印は「金曜」「11/20」「11月」', () => {
