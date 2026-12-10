@@ -56,3 +56,16 @@ describe('時間軸: プロジェクトの習慣をまとめる', () => {
     expect(groups.some((g) => g.label === 'そろばん')).toBe(false)
   })
 })
+
+describe('プロジェクトが見つからない習慣', () => {
+  it('同じ列に 2 つ以上あっても、まとめずに、1 行ずつ出す（行が消えない）', () => {
+    const NOW2 = new Date(2026, 11, 9, 9, 0)
+    let d: PlannerData = { tasks: [], habits: [], projects: [] }
+    d = applyChanges(d, { habits: [{ ...newHabit(d, { title: 'a', period: 'day' }, NOW2), projectId: 'gone' }] })
+    d = applyChanges(d, { habits: [{ ...newHabit(d, { title: 'b', period: 'day' }, NOW2), projectId: 'gone' }] })
+    const today = buildColumns(d, NOW2).find((c) => c.horizon === 'today')!
+    const { single, groups } = groupHabits(today.habits, d)
+    expect(groups).toEqual([])
+    expect(single.map((v) => v.habit.title)).toEqual(['a', 'b'])
+  })
+})

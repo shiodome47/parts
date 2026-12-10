@@ -636,7 +636,12 @@
   border-bottom: 1px solid var(--pl-border);
   margin-bottom: 2px;
 }
+/* 一覧は、画面の幅を超えない（長い名前は、折り返す。スマホで、左右が切れていた） */
+.planner .pl-menu-list {
+  max-width: calc(100vw - 16px);
+}
 .planner .pl-menu-item {
+  overflow-wrap: anywhere;
   padding: 7px 10px;
   border: 0;
   border-radius: 6px;
@@ -1308,7 +1313,8 @@
   border-style: dashed;
 }
 @media (hover: hover) {
-.planner .pl-habit:hover .pl-place-button {
+.planner .pl-habit:hover .pl-place-button,
+.planner .pl-place-button.pl-place-button-on {
     opacity: 1;
   }
 }
@@ -1505,8 +1511,8 @@
   min-width: 8em;
 }
 /* 印・日付・ボタンは 1 行目の高さにそろえる */
-.planner .pl-column .pl-task > :not(.pl-title-button),
-.planner .pl-column .pl-habit > :not(.pl-title-button) {
+.planner .pl-column .pl-task > :not(.pl-title-button):not(dialog),
+.planner .pl-column .pl-habit > :not(.pl-title-button):not(dialog) {
   margin-top: 1px;
 }
 .planner .pl-column .pl-title-wrap .pl-note-mark,
@@ -2137,11 +2143,19 @@
 .planner .pl-projects-today .pl-goal:not(.pl-today):not(.pl-goal-add),
 .planner .pl-projects-today .pl-habit:not(.pl-today),
 .planner .pl-projects-today .pl-ended {
-  opacity: 0.35;
+  opacity: 0.4;
 }
 /* 今日のものが 1 つも無いカード・中のプロジェクト */
 .planner .pl-projects-today .pl-today-none {
-  opacity: 0.55;
+  opacity: 0.4;
+}
+/* 薄くするのは 1 段だけ（薄いものの中の行を、さらに薄くしない。重ねると、ほとんど読めなくなっていた） */
+.planner .pl-projects-today .pl-today-none .pl-goal:not(.pl-today):not(.pl-goal-add),
+.planner .pl-projects-today .pl-today-none .pl-habit:not(.pl-today),
+.planner .pl-projects-today .pl-today-none .pl-ended,
+.planner .pl-projects-today .pl-today-none .pl-today-none,
+.planner .pl-projects-today .pl-ended .pl-goal:not(.pl-today):not(.pl-goal-add) {
+  opacity: 1;
 }
 /* カードの見出しの「今日 あと 4」 */
 .planner .pl-today-badge {
@@ -2426,4 +2440,34 @@
   gap: 4px;
   color: var(--pl-muted);
   font-size: 12px;
+}
+
+/* 小窓そのものにフォーカスを置いたとき（中に、はじめからカーソルを持つ欄が無いとき）は、枠を出さない */
+.planner .pl-dialog:focus {
+  outline: none;
+}
+/* 指で押す画面: 小さなボタン（チェック・…・「明日→」）の、押せるところを広げる（見た目は変えない） */
+@media (pointer: coarse) {
+.planner .pl-circle,
+.planner .pl-square,
+.planner .pl-row-button,
+.planner .pl-place-button {
+    position: relative;
+  }
+.planner .pl-circle::after,
+.planner .pl-square::after {
+    content: '';
+    position: absolute;
+    inset: -7px;
+  }
+.planner .pl-row-button::after {
+    content: '';
+    position: absolute;
+    inset: -4px;
+  }
+.planner .pl-place-button::after {
+    content: '';
+    position: absolute;
+    inset: -7px -2px;
+  }
 }

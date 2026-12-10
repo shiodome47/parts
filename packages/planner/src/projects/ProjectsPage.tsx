@@ -229,7 +229,7 @@ export function ProjectsPage({ data, store, now }: { data: PlannerData; store: P
         minColumnWidth={CARD_MIN}
         gap={CARD_GAP}
         columnEndHeight={40}
-        dropLineColor="var(--accent)"
+        dropLineColor="var(--pl-accent, var(--accent))"
         sensors={sensors}
         addon={addCard}
         onMove={(places) => {
@@ -488,7 +488,9 @@ function ProjectBody({
   const dueKey = `planner:draftDue:${project.id}`
   const [due, setDueState] = useState(() => {
     try {
-      return sessionStorage.getItem(dueKey) ?? ''
+      // 日付として読めるものだけ（書きかけの控えが壊れていても、おかしな期日で足さない）
+      const kept = sessionStorage.getItem(dueKey) ?? ''
+      return /^\d{4}-\d{2}-\d{2}$/.test(kept) && !Number.isNaN(new Date(`${kept}T12:00:00`).getTime()) ? kept : ''
     } catch {
       return ''
     }

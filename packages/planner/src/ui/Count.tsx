@@ -100,7 +100,7 @@ export function CountDialog({
         <div className="pl-count-fields">
           <label className="pl-count-field">
             <span>めざす回数</span>
-            <input className="pl-input" type="number" inputMode="numeric" min={1} step={1} value={target} autoFocus onChange={(e) => setTarget(e.target.value)} />
+            <input className="pl-input" type="number" inputMode="numeric" min={1} step={1} value={target} autoFocus data-autofocus="" onChange={(e) => setTarget(e.target.value)} />
           </label>
           <label className="pl-count-field">
             <span>今の回数</span>

@@ -39,12 +39,41 @@ export function Dialog({
   const ref = useRef<HTMLDialogElement>(null)
   /** 外側（うしろの暗いところ）で押し始めたか */
   const pressedOutside = useRef(false)
+  /** 開く直前にフォーカスのあったところ（… のボタン など）。閉じたら、そこへ戻す */
+  const opener = useRef<HTMLElement | null>(null)
+  const wasOpen = useRef(false)
+  if (open && !wasOpen.current && typeof document !== 'undefined') opener.current = document.activeElement as HTMLElement | null
+  wasOpen.current = open
+  /** 開く前のところへ、フォーカスを戻す（閉じたあと、フォーカスが行き場をなくしているときだけ） */
+  const focusBack = () => {
+    const back = opener.current
+    const at = document.activeElement
+    if (back?.isConnected && (!at || at === document.body || !!ref.current?.contains(at))) back.focus?.()
+  }
   useEffect(() => {
     const d = ref.current
     if (!d) return
-    if (open && !d.open) d.showModal?.()
-    if (!open && d.open) d.close?.()
+    if (open && !d.open) {
+      d.showModal?.()
+      // showModal は、最初のボタン（見出しの「閉じる」）へフォーカスを移すので、そのままだと、Enter で、すぐ閉じてしまう。
+      // 中に「はじめからカーソルを持つ欄」（data-autofocus）があれば、そこへ。無ければ、小窓そのものに置く
+      ;(d.querySelector<HTMLElement>('[data-autofocus]') ?? d).focus?.()
+    }
+    if (!open && d.open) {
+      d.close?.()
+      focusBack()
+      opener.current = null
+    }
   }, [open])
+  // 小窓ごと取り外されたときも、開く前のところ（… のボタン など）へフォーカスを戻す（キーボードで、続けて操作できるように）
+  useEffect(() => {
+    const d = ref.current
+    return () => {
+      // まだ画面にあるなら、取り外されていない（開発のときの、確かめのための付け外し）
+      if (d?.isConnected) return
+      focusBack()
+    }
+  }, [])
 
   /** Esc・外側で閉じようとしたとき */
   const dismiss = () => {
@@ -64,6 +93,7 @@ export function Dialog({
       ref={ref}
       className={wide ? 'pl-dialog pl-dialog-wide' : 'pl-dialog'}
       aria-label={title}
+      tabIndex={-1}
       onCancel={(e) => {
         e.preventDefault()
         dismiss()
