@@ -289,6 +289,71 @@
   font-variant-numeric: tabular-nums;
   letter-spacing: 0;
 }
+/* 習慣のプロジェクトを選ぶ小窓（… →「プロジェクトを決める…」） */
+.planner .pl-project-pick {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: min(52vh, 420px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.planner .pl-project-pick-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 38px;
+  padding: 6px 10px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--pl-text);
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+.planner .pl-project-pick-row:hover {
+  background: var(--pl-panel-2);
+}
+.planner .pl-project-pick-row:focus-visible {
+  outline: 2px solid var(--pl-accent);
+  outline-offset: -2px;
+}
+.planner .pl-project-pick-on {
+  border-color: var(--pl-accent);
+  background: color-mix(in srgb, var(--pl-accent) 12%, transparent);
+  font-weight: 600;
+}
+.planner .pl-project-pick-child {
+  padding-left: 30px;
+}
+.planner .pl-project-pick-name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+/* 「どのプロジェクトにも入れない」の、色の点の代わり（点線の丸） */
+.planner .pl-project-pick-none {
+  flex-shrink: 0;
+  width: 8px;
+  height: 8px;
+  border: 1px dashed var(--pl-muted);
+  border-radius: 50%;
+}
+.planner .pl-project-pick-check {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  color: var(--pl-accent);
+}
+/* ルーチン目標が無いときの「＋ ルーチン目標を足す」（見出しより、足す欄に近い見た目） */
+.planner .pl-block-fold-add {
+  gap: 4px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
 .planner .pl-count {
   margin-left: auto;
   font-variant-numeric: tabular-nums;
@@ -834,7 +899,8 @@
   background: var(--pl-cc);
 }
 /* ─── すっきり表示（慣れたら要らない説明の文字を消す） ─── */
-.planner.pl-simple .pl-block-title,
+/* 押す見出し（たたむ・開く・足す）は、消さない */
+.planner.pl-simple .pl-block-title:not(.pl-block-title-fold),
 .planner.pl-simple .pl-group-title,
 .planner.pl-simple .pl-column-sub,
 .planner.pl-simple .pl-column-period {
@@ -1126,13 +1192,28 @@
   background: transparent;
 }
 .planner .pl-goal-add-mark {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
   width: 17px;
   height: 17px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
   color: var(--pl-muted);
+  cursor: pointer;
+}
+/* 見た目は小さいまま、押せるところを広く取る */
+.planner .pl-goal-add-mark::after {
+  content: '';
+  position: absolute;
+  inset: -9px;
+}
+.planner .pl-goal-add-mark:hover {
+  color: var(--pl-text);
 }
 .planner .pl-goal-add-mark svg {
   width: 14px;

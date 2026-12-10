@@ -43,6 +43,7 @@ import { CountControl, useCountMenu } from '../ui/Count'
 import { useCheckDayMenu, useDoneDayMenu } from '../ui/DoneDay'
 import { parseRepeat, REPEAT_CUSTOM, REPEAT_VALUES, repeatValue, repeatValueName, repeatValuesFor, rollingChip, useRollingMenu, withRepeat } from '../ui/Rolling'
 import { levelClass, TierLine, useTiersMenu } from '../ui/Tiers'
+import { useProjectMenu } from '../ui/ProjectPick'
 
 const PERIODS: Period[] = ['day', 'week', 'month', 'year']
 
@@ -523,6 +524,14 @@ function ProjectBody({
   const marks = useContext(TodayContext)
   const todayIn = marks ? routines.filter((r) => marks.habits.has(r.id)) : []
   const todayLeft = todayIn.filter((r) => !marks?.habits.get(r.id)).length
+  // 「＋ ルーチン目標を足す」から開いたときは、足す欄にカーソルを置く
+  const addRow = useRef<HTMLDivElement>(null)
+  const focusAdd = useRef(false)
+  useEffect(() => {
+    if (folded || !focusAdd.current) return
+    focusAdd.current = false
+    addRow.current?.querySelector<HTMLInputElement>('.pl-add-input')?.focus()
+  }, [folded])
 
   if (compact && empty && !open) {
     return (
@@ -536,20 +545,38 @@ function ProjectBody({
     <>
       {/* 時間軸の列と同じ並び: 上にルーチン目標（習慣）、下に期日目標（やること） */}
       <div className="pl-block">
-        <h3 className="pl-block-title">
-          {/* 見出しを押すと、たたむ・開く（たたむと、数だけ。期日目標を見わたしやすい） */}
-          <button
-            type="button"
-            className={`pl-block-fold${folded ? '' : ' pl-block-fold-open'}`}
-            aria-expanded={!folded}
-            aria-label={`${project.name}のルーチン目標（${routines.length} 個）`}
-            title={folded ? 'ルーチン目標を開く' : 'ルーチン目標をたたむ'}
-            onClick={() => foldStore.set(project.id, folded ? 'open' : 'folded')}
-          >
-            <ChevronRight className="pl-block-fold-chevron" aria-hidden="true" />
-            ルーチン目標
-            {folded && <span className="pl-block-fold-count">（{routines.length}）</span>}
-          </button>
+        {/* この見出しは、押すもの（たたむ・開く・足す）なので、すっきり表示でも出す（pl-block-title-fold） */}
+        <h3 className="pl-block-title pl-block-title-fold">
+          {folded && routines.length === 0 ? (
+            // ルーチン目標が無いとき: 足す入口の 1 行（押すと、足す欄が開いて、すぐ書ける）
+            <button
+              type="button"
+              className="pl-block-fold pl-block-fold-add"
+              aria-expanded={false}
+              aria-label={`${project.name}にルーチン目標を足す（足す欄を開く）`}
+              onClick={() => {
+                focusAdd.current = true
+                foldStore.set(project.id, 'open')
+              }}
+            >
+              <Plus className="pl-block-fold-chevron" aria-hidden="true" />
+              ルーチン目標を足す
+            </button>
+          ) : (
+            // 見出しを押すと、たたむ・開く（たたむと、数だけ。期日目標を見わたしやすい）
+            <button
+              type="button"
+              className={`pl-block-fold${folded ? '' : ' pl-block-fold-open'}`}
+              aria-expanded={!folded}
+              aria-label={`${project.name}のルーチン目標（${routines.length} 個）`}
+              title={folded ? 'ルーチン目標を開く' : 'ルーチン目標をたたむ'}
+              onClick={() => foldStore.set(project.id, folded ? 'open' : 'folded')}
+            >
+              <ChevronRight className="pl-block-fold-chevron" aria-hidden="true" />
+              ルーチン目標
+              {folded && <span className="pl-block-fold-count">（{routines.length}）</span>}
+            </button>
+          )}
           {/* たたんでいても、今日のものが中にあれば知らせる（「今日」を目立たせているとき） */}
           {folded && todayIn.length > 0 && (
             <span className={`pl-today-badge${todayLeft === 0 ? ' pl-today-badge-done' : ''}`}>{todayLeft ? `今日 あと ${todayLeft}` : '今日 ✓'}</span>
@@ -569,7 +596,7 @@ function ProjectBody({
                 ))}
               </ul>
             </SortableList>
-            <div className="pl-add-row">
+            <div className="pl-add-row" ref={addRow}>
               <AddInput
                 placeholder="＋ ルーチン目標を足す"
                 label={`${project.name}のルーチン目標を足す`}
@@ -604,9 +631,22 @@ function ProjectBody({
         </ul>
         {/* 足す欄も、上の行と同じ並び: [＋][期日][名前] */}
         <div className="pl-goal pl-goal-add">
-          <span className="pl-goal-add-mark" aria-hidden="true">
+          {/* 左の ＋ も押せる: 名前を書いてあれば足す。まだなら、名前の欄へ（キーボードでは、欄そのものへ行けるので飛ばす） */}
+          <button
+            type="button"
+            className="pl-goal-add-mark"
+            tabIndex={-1}
+            aria-hidden="true"
+            title="期日目標を足す"
+            onClick={(e) => {
+              const input = e.currentTarget.parentElement?.querySelector<HTMLInputElement>('.pl-add-input')
+              if (!input) return
+              if (input.value.trim()) input.form?.requestSubmit()
+              else input.focus()
+            }}
+          >
             <Plus />
-          </span>
+          </button>
           <DueChip due={due || undefined} now={now} done={false} label="足す期日目標の期日" onChange={setDue} />
           <AddInput
             placeholder="期日目標を足す"
@@ -655,6 +695,8 @@ function RoutineRow({ r, data, apply, now }: { r: Habit; data: PlannerData; appl
   const row = useSortableRow(r.id)
   // 3 段階（低・中・上）
   const tiers = useTiersMenu(r, apply)
+  // ほかのプロジェクトへ移す・外す
+  const projectMenu = useProjectMenu(r, data, apply, now)
   const title = (
     <NoteTitle
       title={r.title}
@@ -732,6 +774,7 @@ function RoutineRow({ r, data, apply, now }: { r: Habit; data: PlannerData; appl
           { label: r.note ? 'メモを見る' : 'メモを書く', onSelect: () => opener.note?.() },
           ...rollingMenu.items,
           tiers.item,
+          ...projectMenu.items,
           'separator',
           ...checkDay.items,
           end.items[0],
@@ -743,6 +786,7 @@ function RoutineRow({ r, data, apply, now }: { r: Habit; data: PlannerData; appl
       {tiers.dialog}
       {rollingMenu.dialog}
       {checkDay.dialog}
+      {projectMenu.dialog}
     </li>
   )
 }
