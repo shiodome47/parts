@@ -65,13 +65,19 @@ const taskKey = (list: PlaceTarget): ListKey => `tasks:${list}`
 const habitKey = (period: Period): ListKey => `habits:${period}`
 const groupKey = (h: string, projectId: string) => `${h}:${projectId}`
 
-/** 列の習慣の並び。ids は、並べ替えられる行（この列の期間の習慣で、見えているもの。「その日」で自動で出している分は除く）。画面の並び順 */
+/**
+ * 習慣の欄に並べるもの（この列の期間の習慣）。
+ * ほかの期間のルーチンで「その日」が来たもの（今日の列に出る、毎週・毎月・毎年の回 など）は、
+ * 毎日のルーチンにまぎれないよう、習慣の欄ではなく、やることの欄の上に出す（slotHabits）
+ */
+const ownHabits = (col: ColumnView): HabitView[] => col.habits.filter((v) => !v.auto)
+const slotHabits = (col: ColumnView): HabitView[] => col.habits.filter((v) => v.auto)
+
+/** 列の習慣の並び。ids は、並べ替えられる行（この列の期間の習慣で、見えているもの）。画面の並び順 */
 function habitLayout(col: ColumnView, data: PlannerData, openGroups: Set<string>): { single: HabitView[]; groups: HabitGroup[]; ids: string[] } {
   // 同じプロジェクトの習慣が 2 つ以上あれば、1 行（「ヨガ あと 8」）にまとめてたたむ
-  const { single, groups } = groupHabits(col.habits, data)
-  const ids = [...single, ...groups.flatMap((g) => (openGroups.has(groupKey(col.horizon, g.project.id)) ? g.views : []))]
-    .filter((v) => !v.auto)
-    .map((v) => v.habit.id)
+  const { single, groups } = groupHabits(ownHabits(col), data)
+  const ids = [...single, ...groups.flatMap((g) => (openGroups.has(groupKey(col.horizon, g.project.id)) ? g.views : []))].map((v) => v.habit.id)
   return { single, groups, ids }
 }
 
@@ -165,7 +171,7 @@ export function Board({ data, store, now }: { data: PlannerData; store: PlannerS
     // 入った先が、閉じているまとまりなら、開いて見えるようにする
     const after = applyChanges(data, changes)
     const next = buildColumns(after, now).find((c) => c.habitPeriod === period)
-    const joined = next ? groupHabits(next.habits, after).groups.find((g) => g.views.some((v) => v.habit.id === id)) : undefined
+    const joined = next ? groupHabits(ownHabits(next), after).groups.find((g) => g.views.some((v) => v.habit.id === id)) : undefined
     if (joined) open(joined.project.id)
   }
 
@@ -292,10 +298,13 @@ function Column({
   const [priority, setPriority] = useState<Priority>('B')
   const [tomorrowPriority, setTomorrowPriority] = useState<Priority>('B')
   const h = col.horizon
-  const doneHabits = col.habits.filter((x) => x.checked).length
+  // 習慣の欄に並べるもの（毎日のルーチン など、この列の期間のもの）と、やることの欄の上に出すもの（「その日」が来た、ほかの期間のルーチン）
+  const own = ownHabits(col)
+  const slot = slotHabits(col)
+  const doneHabits = own.filter((x) => x.checked).length
   // 同じプロジェクトの習慣は、1 行にまとめてたたむ。並べ替えるのは、この列の期間の習慣で、見えているものだけ
   const { single, groups, ids: ownHabitIds } = habitLayout(col, data, openGroups)
-  const openTasks = col.tasks.filter((x) => !x.done && !x.faded).length
+  const openTasks = col.tasks.filter((x) => !x.done && !x.faded).length + slot.filter((x) => !x.checked).length
 
   return (
     <section
@@ -319,9 +328,9 @@ function Column({
           </h2>
           {wide ? <Minimize2 className="pl-wide-mark" aria-hidden="true" /> : <Maximize2 className="pl-wide-mark" aria-hidden="true" />}
         </button>
-        {col.habits.length > 0 && (
-          <span className={`pl-header-count${doneHabits === col.habits.length ? ' pl-count-full' : ''}`} title="済んだ習慣">
-            {doneHabits}/{col.habits.length}
+        {own.length > 0 && (
+          <span className={`pl-header-count${doneHabits === own.length ? ' pl-count-full' : ''}`} title="済んだ習慣">
+            {doneHabits}/{own.length}
           </span>
         )}
         <span className="pl-column-period">{periodLabel(h, now)}</span>
@@ -331,9 +340,9 @@ function Column({
         <DropZone list={habitKey(col.habitPeriod)} column={h} main className="pl-block">
           <h3 className="pl-block-title">
             習慣
-            {col.habits.length > 0 && (
-              <span className={`pl-count${doneHabits === col.habits.length ? ' pl-count-full' : ''}`} data-testid={`habits-${h}`}>
-                {doneHabits}/{col.habits.length}
+            {own.length > 0 && (
+              <span className={`pl-count${doneHabits === own.length ? ' pl-count-full' : ''}`} data-testid={`habits-${h}`}>
+                {doneHabits}/{own.length}
               </span>
             )}
           </h3>
@@ -341,7 +350,7 @@ function Column({
           <SortableContext id={habitKey(col.habitPeriod)} items={ownHabitIds} strategy={verticalListSortingStrategy}>
             <ul className="pl-list">
               {single.map((v) => (
-                <HabitRow key={v.auto ? `auto-${v.habit.id}` : v.habit.id} view={v} data={data} store={store} now={now} column={h} />
+                <HabitRow key={v.habit.id} view={v} data={data} store={store} now={now} column={h} />
               ))}
               {groups.map((g) => (
                 <HabitGroupRow
@@ -373,6 +382,8 @@ function Column({
           やること
           {openTasks > 0 && <span className="pl-count">{openTasks}</span>}
         </h3>
+        {/* 「その日」が来た、ほかの期間のルーチン（毎週・毎月・毎年の回 など）。その日にやることとして、やることの上に出す（並べ替えはしない） */}
+        <SlotHabits views={slot} column={h} data={data} store={store} now={now} />
         <TaskGroups list={h} views={col.tasks} data={data} store={store} now={now} />
         <AddInput
           placeholder="＋ やることを足す"
@@ -422,7 +433,10 @@ function Column({
   )
 }
 
-/** 明日・来週の欄に出す、ルーチンの行（毎年の日付を決めたもので、次の回が明日・来週のもの） */
+/**
+ * やることの欄に出す、ルーチンの行。
+ * 列のやることの欄: ほかの期間のルーチンで「その日」が来たもの。明日・来週の欄: 毎年の日付を決めたもので、次の回が明日・来週のもの
+ */
 function SlotHabits({ views, column, data, store, now }: { views: HabitView[]; column: string; data: PlannerData; store: PlannerStore; now: Date }) {
   if (views.length === 0) return null
   return (

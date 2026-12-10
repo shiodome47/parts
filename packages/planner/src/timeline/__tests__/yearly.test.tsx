@@ -24,7 +24,9 @@ describe('毎年の日付を決めたルーチン（時間軸）', () => {
     render(<Timeline data={data(yearly('前日のもの', '12-10'), yearly('来週のもの', '12-15'), yearly('母誕生日', '12-25'), yearly('健康診断'))} now={NOW} onChange={() => {}} />)
     expect(inZone('tasks:tomorrow')).toEqual(['前日のもの'])
     expect(inZone('tasks:nextweek')).toEqual(['来週のもの'])
-    expect(inZone('habits:month')).toEqual(['母誕生日'])
+    // 数か月の列では、毎月のルーチンにまぎれないよう、やることの欄の上に出す
+    expect(inZone('tasks:month')).toEqual(['母誕生日'])
+    expect(inZone('habits:month')).toEqual([])
     // 1年の列は、日付を決めていないものだけ
     expect(inZone('habits:year')).toEqual(['健康診断'])
     for (const title of ['前日のもの', '来週のもの', '母誕生日']) expect(screen.getAllByText(title)).toHaveLength(1)
