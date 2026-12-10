@@ -467,15 +467,29 @@ export function AddInput({
     <form className="pl-add" onSubmit={submit}>
       {priority && onPriority && (
         <div className="pl-add-priorities" role="radiogroup" aria-label="優先度">
-          {PRIORITIES.map((p) => (
+          {PRIORITIES.map((p, i) => (
             <button
               key={p}
               type="button"
               role="radio"
               aria-checked={priority === p}
+              // Tab で止まるのは選んでいるものだけ。ほかへは ← → で移る（ラジオボタンのふつうの動き）
+              tabIndex={priority === p ? 0 : -1}
               title={PRIORITY_NAME[p]}
               className={`pl-pchip pl-p-${p}`}
+              // 押しても、書く欄から目印（フォーカス）を外さない。外れると、この並びが隠れて、押したことにならない
+              // （Safari では、ボタンを押してもボタンにフォーカスが移らない）
+              onMouseDown={(e) => e.preventDefault()}
               onClick={() => onPriority(p)}
+              onKeyDown={(e) => {
+                const step = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0
+                if (!step) return
+                e.preventDefault()
+                const next = (i + step + PRIORITIES.length) % PRIORITIES.length
+                onPriority(PRIORITIES[next])
+                const chips = e.currentTarget.parentElement?.querySelectorAll<HTMLElement>('[role="radio"]')
+                chips?.[next]?.focus()
+              }}
             >
               {p}
             </button>
