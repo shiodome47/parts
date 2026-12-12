@@ -35,6 +35,24 @@ export function groupHabits(views: HabitView[], data: PlannerData, min = 2): { s
   return { single: views.filter((v) => !grouped(v)), groups }
 }
 
+/**
+ * 列の習慣の並べ方（ids は、並べ替えられる行 = 見えている行の、画面の並び順）。
+ * - まとめる（ふつう）: 同じプロジェクトの習慣を、1 行のまとまりにたたむ（groupHabits）。閉じたまとまりの中の行は、ids に入れない
+ * - 作業順（flat）: プロジェクトに関係なく、習慣の並び（order）のまま 1 本に並べる。まとまりは作らないので、ドラッグは並べ替えだけになる
+ *   （並び（order）は、まとめたときの、まとまりの中の順・プロジェクトの画面のルーチン目標の順と同じものを使う）
+ */
+export function habitLayout(
+  views: HabitView[],
+  data: PlannerData,
+  flat: boolean,
+  isOpen: (projectId: string) => boolean,
+): { single: HabitView[]; groups: HabitGroup[]; ids: string[] } {
+  if (flat) return { single: views, groups: [], ids: views.map((v) => v.habit.id) }
+  const { single, groups } = groupHabits(views, data)
+  const ids = [...single, ...groups.flatMap((g) => (isOpen(g.project.id) ? g.views : []))].map((v) => v.habit.id)
+  return { single, groups, ids }
+}
+
 /** まとまりの見出し（▸ ● ヨガ）を、ドラッグの落とし先にするときの id（習慣の id とぶつからないように頭に付ける） */
 export const GROUP_DROP = 'habit-group:'
 
