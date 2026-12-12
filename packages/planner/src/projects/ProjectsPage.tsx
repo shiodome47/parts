@@ -1,6 +1,8 @@
 import { Check, ChevronRight, ChevronsDownUp, ChevronsUpDown, GripVertical, Plus, Sun, X } from 'lucide-react'
-import { verticalListSortingStrategy } from '@dnd-kit/sortable'
-import { SortableList, useLampSensors, useSortableRow } from '../ui/dnd'
+import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
+import { useLampSensors, useSortableRow } from '../ui/dnd'
+import { projectsCoordinates, useProjectDropZone, useProjectsDnd } from './projectsDnd'
+import { useNotice } from '../ui/notice'
 import { CardBoard, type CardBoardCardState } from 'linkshelf'
 import { changedProjects, projectCards, projectsInReadingOrder } from './projectCards'
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
@@ -12,14 +14,11 @@ import {
   moveProject,
   nextGoalOrder,
   projectGoals,
-  reorderGoals,
   newHabit,
   newProject,
   newTask,
   removeProject,
   removeTask,
-  reorderProjects,
-  reorderRoutine,
   toggleDone,
   cancelTask,
   toggleHabitAll,
@@ -43,7 +42,7 @@ import { CountControl, useCountMenu } from '../ui/Count'
 import { useCheckDayMenu, useDoneDayMenu } from '../ui/DoneDay'
 import { parseRepeat, REPEAT_CUSTOM, REPEAT_VALUES, repeatValue, repeatValueName, repeatValuesFor, rollingChip, useRollingMenu, withRepeat } from '../ui/Rolling'
 import { levelClass, TierLine, useTiersMenu } from '../ui/Tiers'
-import { useProjectMenu } from '../ui/ProjectPick'
+import { useGoalProjectMenu, useProjectMenu } from '../ui/ProjectPick'
 
 const PERIODS: Period[] = ['day', 'week', 'month', 'year']
 
@@ -127,7 +126,9 @@ function useTodayNone(data: PlannerData, ids: string[]): boolean {
 export function ProjectsPage({ data, store, now }: { data: PlannerData; store: PlannerStore; now: Date }) {
   const [adding, setAdding] = useState(false)
   const cards = projectCards(data, topProjects(data))
-  const sensors = useLampSensors()
+  // キーボードの矢印は、行をつかんだときは、その並びの中だけ（projectsDnd）
+  const sensors = useLampSensors(projectsCoordinates)
+  const notify = useNotice()
   // 「今日」: 時間軸の今日の列に出ているものを目立たせ、ほかを薄くする
   const [todayOn, setTodayOn] = useState(() => safeLocalStore.get(TODAY_KEY) === '1')
   const marks = useMemo(() => (todayOn ? todayMarks(data, now) : null), [todayOn, data, now])
@@ -149,6 +150,16 @@ export function ProjectsPage({ data, store, now }: { data: PlannerData; store: P
     setFold(next)
   }
   const foldStore = { choice: fold, set: (id: string, c: FoldChoice) => saveFold((m) => void (m[id] = c)) }
+  // 行のドラッグ（カードの中の並べ替えと、ほかのプロジェクトへ移す）。カードのドラッグと同じ場（<CardBoard> の DndContext）で扱う
+  const rows = useProjectsDnd({
+    data,
+    apply: (c) => void store.apply(c),
+    notify,
+    // ルーチン目標を移した先がたたんであれば、開いて、入ったのを見せる
+    onRoutineMoved: (id) => {
+      if (routineFolded(readRoutineFold(), id, 1)) foldStore.set(id, 'open')
+    },
+  })
   // 続けているルーチン目標のあるプロジェクト（まとめて、たたむ・開く相手）
   const routineCount = new Map<string, number>()
   for (const h of data.habits) if (h.projectId && !h.endedAt) routineCount.set(h.projectId, (routineCount.get(h.projectId) ?? 0) + 1)
@@ -222,8 +233,11 @@ export function ProjectsPage({ data, store, now }: { data: PlannerData; store: P
       */}
       <TodayContext.Provider value={marks}>
       <RoutineFoldContext.Provider value={foldStore}>
+      {rows.wrap(
       <CardBoard
         className={todayOn ? 'pl-projects pl-projects-today' : 'pl-projects'}
+        style={rows.style}
+        dnd={rows.dnd}
         columnClassName="pl-projects-col"
         cards={cards}
         minColumnWidth={CARD_MIN}
@@ -237,7 +251,8 @@ export function ProjectsPage({ data, store, now }: { data: PlannerData; store: P
           if (changed.length) void store.apply({ projects: changed })
         }}
         renderCard={(card, state) => <ProjectCard project={card.project} data={data} store={store} now={now} drag={state} />}
-      />
+      />,
+      )}
       </RoutineFoldContext.Provider>
       </TodayContext.Provider>
     </>
@@ -268,10 +283,13 @@ function ProjectCard({
   const themes = children.length === 0 ? topProjects(data).filter((p) => p.id !== project.id) : []
   const ids = [project.id, ...children.map((c) => c.id)]
   const quiet = useTodayNone(data, ids)
+  // ほかのカードの行を、ここへ落とせる（このプロジェクトへ移る）
+  const zone = useProjectDropZone(project.id)
 
   return (
     <section
-      className={`pl-project${drag.isDragging ? ' pl-dragging' : ''}${quiet ? ' pl-today-none' : ''}`}
+      ref={zone.ref}
+      className={`pl-project${drag.isDragging ? ' pl-dragging' : ''}${quiet ? ' pl-today-none' : ''}${zone.className}`}
       aria-label={project.name}
       data-project={project.id}
     >
@@ -328,15 +346,12 @@ function ProjectCard({
 
       {/* 中のプロジェクト（テーマのとき） */}
       {children.length > 0 && (
-        <SortableList
-          ids={children.map((c) => c.id)}
-          strategy={verticalListSortingStrategy}
-          onMove={(a, o) => apply(reorderProjects(data, a, o, new Date()))}
-        >
+        // 並べ替えたときの動きは projectsDnd（テーマの中だけ）
+        <SortableContext id={`subs:${project.id}`} items={children.map((c) => c.id)} strategy={verticalListSortingStrategy}>
           {children.map((c) => (
             <SubProject key={c.id} project={c} parent={project} data={data} apply={apply} now={now} />
           ))}
-        </SortableList>
+        </SortableContext>
       )}
       {addingChild ? (
         <div className="pl-subproject pl-subproject-new">
@@ -370,11 +385,15 @@ function SubProject({ project, parent, data, apply, now }: { project: Project; p
   const sortable = useSortableRow(project.id, renaming)
   const otherThemes = topProjects(data).filter((p) => p.id !== parent.id)
   const quiet = useTodayNone(data, [project.id])
+  const zone = useProjectDropZone(project.id)
   return (
     <section
-      ref={sortable.ref}
+      ref={(el) => {
+        sortable.ref(el)
+        zone.ref(el)
+      }}
       style={sortable.style}
-      className={`pl-subproject${sortable.isDragging ? ' pl-dragging' : ''}${quiet ? ' pl-today-none' : ''}`}
+      className={`pl-subproject${sortable.isDragging ? ' pl-dragging' : ''}${quiet ? ' pl-today-none' : ''}${zone.className}`}
       aria-label={`${parent.name}・${project.name}`}
       data-project={project.id}
     >
@@ -586,18 +605,14 @@ function ProjectBody({
         </h3>
         {!folded && (
           <>
-            {/* 行をつかんで並べ替える（同じくり返しのものどうし。毎日は毎日の中で） */}
-            <SortableList
-              ids={routines.map((r) => r.id)}
-              strategy={verticalListSortingStrategy}
-              onMove={(a, o) => apply(reorderRoutine(data, a, o, new Date()))}
-            >
+            {/* 行をつかんで並べ替える（同じくり返しのものどうし。毎日は毎日の中で）。ほかのカードへ落とすと、そのプロジェクトへ移る（projectsDnd） */}
+            <SortableContext id={`routines:${project.id}`} items={routines.map((r) => r.id)} strategy={verticalListSortingStrategy}>
               <ul className="pl-list">
                 {routines.map((r) => (
                   <RoutineRow key={r.id} r={r} data={data} apply={apply} now={now} />
                 ))}
               </ul>
-            </SortableList>
+            </SortableContext>
             <div className="pl-add-row" ref={addRow}>
               <AddInput
                 placeholder="＋ ルーチン目標を足す"
@@ -620,16 +635,13 @@ function ProjectBody({
       <div className="pl-block">
         <h3 className="pl-block-title">期日目標</h3>
         <ul className="pl-list">
-          {/* 日付の無いものは、行をつかんで好きな位置へ（日付のあるものの間にも）。日付のあるものは、日付の遠い順のまま */}
-          <SortableList
-            ids={goals.map((g) => g.id)}
-            strategy={verticalListSortingStrategy}
-            onMove={(a, o) => apply(reorderGoals(data, goals.map((g) => g.id), a, o, new Date()))}
-          >
+          {/* 日付の無いものは、行をつかんで好きな位置へ（日付のあるものの間にも）。日付のあるものは、日付の遠い順のまま。
+              どちらも、ほかのカードへ落とすと、そのプロジェクトへ移る（projectsDnd） */}
+          <SortableContext id={`goals:${project.id}`} items={goals.map((g) => g.id)} strategy={verticalListSortingStrategy}>
             {goals.map((g) => (
-              <GoalRow key={g.id} g={g} data={data} apply={apply} now={now} openers={openers} sortable={g.due ? 'drop' : 'drag'} />
+              <GoalRow key={g.id} g={g} data={data} apply={apply} now={now} openers={openers} sortable={g.due ? 'fixed' : 'drag'} />
             ))}
-          </SortableList>
+          </SortableContext>
         </ul>
         {/* 足す欄も、上の行と同じ並び: [＋][期日][名前] */}
         <div className="pl-goal pl-goal-add">
@@ -807,11 +819,16 @@ function GoalRow({
   apply: Apply
   now: Date
   openers: Record<string, { note: () => void; rename: () => void }>
-  /** 'drag': つかんで動かせる（日付の無いもの）／'drop': 動かせないが、間に落とせる（日付のあるもの） */
-  sortable?: 'drag' | 'drop'
+  /**
+   * 'drag': つかんで並べ替えられる（日付の無いもの）／'fixed': カードの中では動かない（日付の順。間には落とせる）。
+   * どちらも、ほかのカードへは持っていける（終えたものは undefined で、動かさない）
+   */
+  sortable?: 'drag' | 'fixed'
 }) {
   const t = () => new Date().toISOString()
-  const row = useSortableRow(g.id, sortable === 'drag' ? false : sortable === 'drop' ? { draggable: true, droppable: false } : true)
+  const row = useSortableRow(g.id, !sortable, sortable === 'fixed' ? { fixed: true } : undefined)
+  // ほかのプロジェクトへ移す
+  const projectMenu = useGoalProjectMenu(g, data, apply, now)
   // 目標を細かく分ける（中身のプロジェクト）
   const [splitting, setSplitting] = useState(false)
   const inner = goalBreakdown(data, g)
@@ -838,8 +855,8 @@ function GoalRow({
             <li
               ref={sortable ? row.ref : undefined}
               style={sortable ? row.style : undefined}
-              className={`pl-goal${g.doneAt ? ' pl-done' : ''}${g.doneAt && g.canceled ? ' pl-canceled' : ''}${sortable === 'drag' ? ' pl-goal-free' : ''}${row.isDragging ? ' pl-dragging' : ''}${today ? ' pl-today' : ''}`}
-              {...(sortable === 'drag' ? row.handleProps : {})}
+              className={`pl-goal${g.doneAt ? ' pl-done' : ''}${g.doneAt && g.canceled ? ' pl-canceled' : ''}${sortable ? ' pl-goal-free' : ''}${row.isDragging ? ' pl-dragging' : ''}${today ? ' pl-today' : ''}${row.hintClass}`}
+              {...(sortable ? row.handleProps : {})}
             >
               <button
                 type="button"
@@ -888,6 +905,7 @@ function GoalRow({
                         { label: '中身とのつなぎを外す', onSelect: () => apply(unlinkGoal(inner.project, new Date())) },
                       ]
                     : [{ label: '細かく分ける…', onSelect: () => setSplitting(true) }]),
+                  ...projectMenu.items,
                   'separator',
                   ...doneDay.items,
                   // やらないことにした: ✕ と取り消し線で「終えた目標」にたたまれる（✕ を押すと取り消せる）
@@ -898,6 +916,7 @@ function GoalRow({
               {splitting && <SplitGoalDialog goal={g} data={data} apply={apply} onClose={() => setSplitting(false)} />}
               {count.dialog}
               {doneDay.dialog}
+              {projectMenu.dialog}
             </li>
   )
 }

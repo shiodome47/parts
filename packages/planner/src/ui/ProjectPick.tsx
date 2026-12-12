@@ -1,7 +1,7 @@
 import { Check } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
-import { childProjects, moveHabitToProject, topProjects } from '../core'
-import type { Habit, PlannerData, Project } from '../core'
+import { childProjects, moveGoalToProject, moveHabitToProject, topProjects } from '../core'
+import type { Habit, PlannerData, Project, Task } from '../core'
 import type { MenuItem } from './Menu'
 import type { PlannerStore } from './types'
 import { Dialog } from './Dialog'
@@ -29,24 +29,81 @@ export function useProjectMenu(habit: Habit, data: PlannerData, apply: Apply, no
     apply(moveHabitToProject(data, [], habit.id, projectId, undefined, now))
   }
   const dialog = open ? (
-    <Dialog open onClose={() => setOpen(false)} title={`「${habit.title}」のプロジェクト`}>
+    <ProjectPickDialog
+      title={`「${habit.title}」のプロジェクト`}
+      note="プロジェクトに入れると、そのカードのルーチン目標にも並びます（時間軸での出方は、同じです）。"
+      data={data}
+      currentId={current?.id}
+      allowNone
+      onPick={pick}
+      onClose={() => setOpen(false)}
+    />
+  ) : null
+  return { items, dialog }
+}
+
+/**
+ * 期日目標を、ほかのプロジェクトへ移す（… →「プロジェクトを変える…」）。
+ * 期日目標はプロジェクトのものなので、「どのプロジェクトにも入れない」は無い。移すと、移す先のいちばん下に並ぶ（moveGoalToProject）
+ */
+export function useGoalProjectMenu(goal: Task, data: PlannerData, apply: Apply, now: Date): { items: MenuItem[]; dialog: ReactNode } {
+  const [open, setOpen] = useState(false)
+  const current = data.projects.find((p) => p.id === goal.projectId)
+  const items: MenuItem[] = !current || goal.doneAt || data.projects.length < 2 ? [] : [{ label: `プロジェクトを変える…（${current.name}）`, onSelect: () => setOpen(true) }]
+  const pick = (projectId: string | undefined) => {
+    setOpen(false)
+    if (!projectId || projectId === current?.id) return
+    apply(moveGoalToProject(data, goal.id, projectId, {}, now))
+  }
+  const dialog = open ? (
+    <ProjectPickDialog
+      title={`「${goal.title}」のプロジェクト`}
+      note="移すと、そのプロジェクトのカードの期日目標に並びます（時間軸に置いたものも、一緒に移ります）。"
+      data={data}
+      currentId={current?.id}
+      onPick={pick}
+      onClose={() => setOpen(false)}
+    />
+  ) : null
+  return { items, dialog }
+}
+
+/** プロジェクトを選ぶ小窓（allowNone: 「どのプロジェクトにも入れない」も出す） */
+function ProjectPickDialog({
+  title,
+  note,
+  data,
+  currentId,
+  allowNone = false,
+  onPick,
+  onClose,
+}: {
+  title: string
+  note: string
+  data: PlannerData
+  currentId?: string
+  allowNone?: boolean
+  onPick: (projectId: string | undefined) => void
+  onClose: () => void
+}) {
+  return (
+    <Dialog open onClose={onClose} title={title}>
       <div className="pl-stack">
-        <p className="pl-note">プロジェクトに入れると、そのカードのルーチン目標にも並びます（時間軸での出方は、同じです）。</p>
+        <p className="pl-note">{note}</p>
         <div className="pl-project-pick" role="radiogroup" aria-label="プロジェクト">
-          <PickRow label="どのプロジェクトにも入れない" on={!current} onPick={() => pick(undefined)} />
+          {allowNone && <PickRow label="どのプロジェクトにも入れない" on={!currentId} onPick={() => onPick(undefined)} />}
           {topProjects(data).map((p) => (
-            <ProjectRows key={p.id} project={p} data={data} currentId={current?.id} onPick={pick} />
+            <ProjectRows key={p.id} project={p} data={data} currentId={currentId} onPick={onPick} />
           ))}
         </div>
         <div className="pl-row pl-row-end">
-          <button type="button" className="pl-button" onClick={() => setOpen(false)}>
+          <button type="button" className="pl-button" onClick={onClose}>
             やめる
           </button>
         </div>
       </div>
     </Dialog>
-  ) : null
-  return { items, dialog }
+  )
 }
 
 /** プロジェクト（テーマ）と、その中のプロジェクト（1 段下げる） */

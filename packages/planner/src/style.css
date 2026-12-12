@@ -2386,6 +2386,28 @@
   outline: 2px solid var(--pl-accent);
   background-color: color-mix(in srgb, var(--pl-accent) 8%, transparent);
 }
+/* プロジェクトの画面: 行をつかんでいる間、元の行は薄くその場に残り、写しが指に付いて動く（ほかのカードへ移せる） */
+.planner .pl-projects .pl-habit.pl-dragging,
+.planner .pl-projects .pl-goal.pl-dragging {
+  opacity: 0.35;
+  background: transparent;
+  box-shadow: none;
+}
+/* 写しの右に、移す先のプロジェクト（「→ ヨガ」） */
+.planner .pl-drag-ghost-to {
+  flex-shrink: 0;
+  margin-left: auto;
+  color: var(--pl-accent);
+  font-size: 12px;
+  white-space: nowrap;
+}
+/* 落とせるカードの枠は、カードの角に合わせる */
+.planner .pl-project.pl-drop-ok {
+  border-radius: 14px;
+}
+.planner .pl-subproject.pl-drop-ok {
+  border-radius: 0 10px 10px 0;
+}
 /* ほかの欄の行に重ねたとき: 入る場所（その行のすぐ上・すぐ下）を空けて、点線の枠で見せる */
 .planner .pl-drop-before,
 .planner .pl-drop-after {
