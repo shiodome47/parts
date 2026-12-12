@@ -881,6 +881,85 @@ export function setHabitTiers(habit: Habit, tiers: HabitTiers | undefined, now: 
   return { ...rest, tiers: clean, updatedAt: iso(now) }
 }
 
+// ─── 回数を数えるルーチン（Habit.reps） ─────────────────────────
+
+/** 回数のめざす数の上限 */
+export const REPS_LIMIT = 9999
+
+/** 回数を数える期間の名前（毎日なら日・毎週なら週 …。間隔のある習慣は日） */
+function repsKey(habit: Habit, day: Date): string {
+  return isRolling(habit) ? dayKey(day) : periodKey(habit.period, day)
+}
+
+/** その日を含む期間に数えた回数（回数を数えるルーチンでなければ 0） */
+export function habitRepsOn(habit: Habit, day: Date): number {
+  const log = habit.reps?.log
+  if (!log) return 0
+  const key = repsKey(habit, day)
+  return Object.entries(log).reduce((sum, [d, n]) => (repsKey(habit, noonOf(d)) === key ? sum + n : sum), 0)
+}
+
+/**
+ * 回数を数えるルーチンにする・めざす回数を変える（target が undefined なら、やめる。数えた記録も消す）。
+ * done を渡すと、その日を含む期間の回数を、その数に直す（その日の記録で合わせる）
+ */
+export function setHabitReps(habit: Habit, input: { target: number; done?: number; day?: Date } | undefined, now: Date): Habit {
+  const { reps: _r, ...rest } = habit
+  if (!input) return { ...rest, updatedAt: iso(now) }
+  if (!Number.isFinite(input.target)) return habit
+  const target = Math.min(REPS_LIMIT, Math.max(1, Math.round(input.target)))
+  let log = habit.reps?.log
+  if (input.done !== undefined && Number.isFinite(input.done)) {
+    const day = input.day ?? now
+    const diff = Math.max(0, Math.round(input.done)) - habitRepsOn(habit, day)
+    log = logReps(log, logDay(habit, day, now), diff)
+  }
+  return { ...rest, reps: { target, ...(log && Object.keys(log).length ? { log } : {}) }, updatedAt: iso(now) }
+}
+
+/** 数えた回数を記録する日（行に出している期間が今の期間なら今日、前・次の期間の分なら、その日） */
+function logDay(habit: Habit, day: Date, now: Date): string {
+  return repsKey(habit, day) === repsKey(habit, now) ? dayKey(now) : dayKey(day)
+}
+
+/** 日ごとの記録に足す（0 になった日は消す。古い日から消して、HABIT_HISTORY_LIMIT 日分まで） */
+function logReps(log: Record<string, number> | undefined, key: string, diff: number): Record<string, number> | undefined {
+  if (!diff) return log
+  const next = { ...(log ?? {}) }
+  const sum = Math.max(0, (next[key] ?? 0) + diff)
+  if (sum) next[key] = sum
+  else delete next[key]
+  const days = Object.keys(next).sort()
+  for (const d of days.slice(0, Math.max(0, days.length - HABIT_HISTORY_LIMIT))) delete next[d]
+  return Object.keys(next).length ? next : undefined
+}
+
+/**
+ * 回数を 1 回足す・へらす（delta は 1・-1 など）。day は、行に出している期間の日（「その日」で出している前の期間の分なら、その日）。
+ * 足して、めざす回数に届いたら、check（その行のチェックを付ける変更。もう済みなら渡さない）も一緒に返す。
+ * へらすときは、チェックを変えない。0 より下にはならない
+ */
+export function addHabitRep(
+  data: PlannerData,
+  habit: Habit,
+  delta: number,
+  day: Date,
+  now: Date,
+  check?: (data: PlannerData, habit: Habit) => Changes,
+): Changes {
+  if (!habit.reps || !Number.isFinite(delta) || delta === 0) return {}
+  const before = habitRepsOn(habit, day)
+  const diff = Math.max(-before, Math.round(delta))
+  if (!diff) return {}
+  const log = logReps(habit.reps.log, logDay(habit, day, now), diff)
+  const next: Habit = { ...habit, reps: { target: habit.reps.target, ...(log ? { log } : {}) }, updatedAt: iso(now) }
+  const counted: Changes = { habits: [next] }
+  if (diff < 0 || !check || before + diff < habit.reps.target) return counted
+  const checked = check(applyChanges(data, counted), next)
+  const habits = new Map([next, ...(checked.habits ?? [])].map((h) => [h.id, h]))
+  return { ...checked, habits: [...habits.values()] }
+}
+
 /** その日を含む期間に、チェックした日（その日にチェックがあればその日、無ければ期間の中でいちばん新しい日） */
 export function checkDayIn(habit: Habit, day: Date): string | undefined {
   const history = habit.history ?? []

@@ -128,8 +128,21 @@ export interface Habit {
    * 段階を付けた習慣でチェックすると 1 が入る。無い日は、段階を付ける前のチェック（ふつうに、できた）
    */
   levels?: Record<string, HabitLevel>
+  /**
+   * 回数を数えるルーチン（ヴァジュラサットバ 21 回 など）。やりながら ＋1 で数え、めざす回数に届くとチェックが付く。
+   * 数は期間ごと（毎日なら日ごと、毎週なら週ごと。間隔のある習慣は日ごと）に 0 から
+   */
+  reps?: HabitReps
   createdAt: string
   updatedAt: string
+}
+
+/** 回数を数えるルーチンの、めざす回数と、数えた記録（Habit.reps） */
+export interface HabitReps {
+  /** めざす回数（1 以上） */
+  target: number
+  /** 日（YYYY-MM-DD）ごとに数えた回数。今の期間の回数は、この期間の日の合計（振り返りにも使う） */
+  log?: Record<string, number>
 }
 
 /** 3 段階の中身（どれも、なくてもよい。例: { low: '3分', mid: '10分', top: '30分' }） */

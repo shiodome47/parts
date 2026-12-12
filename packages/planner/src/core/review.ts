@@ -192,6 +192,22 @@ export function countsOn(data: PlannerData, day: Date): CountItem[] {
     .map((task) => ({ task, added: task.count!.log![key], project: task.projectId ? projects.get(task.projectId) : undefined }))
 }
 
+/** その日に数えたルーチンの回数（回数を数えるルーチン。added は、その日に数えた数） */
+export interface RepsItem {
+  habit: Habit
+  added: number
+  project?: Project
+}
+
+/** その日に数えたルーチンの回数（振り返りに。数えていなければ入らない） */
+export function repsOn(data: PlannerData, day: Date): RepsItem[] {
+  const key = dayKey(day)
+  const projects = new Map(data.projects.map((p) => [p.id, p]))
+  return data.habits
+    .filter((h) => h.reps?.log?.[key])
+    .map((habit) => ({ habit, added: habit.reps!.log![key], project: habit.projectId ? projects.get(habit.projectId) : undefined }))
+}
+
 /** 直近 n 日（古い順。最後が今日） */
 export function lastDays(now: Date, n: number): Date[] {
   return Array.from({ length: n }, (_, i) => addDays(now, i - n + 1))

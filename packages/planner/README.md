@@ -110,6 +110,21 @@ function App() {
 
 時間軸で下ろした先（今日の列など）では、元の回数を出し、足すのも元に足します。
 
+### ルーチンの回数を数える（12/21 回 ＋1）（0.19.0 から）
+
+「ヴァジュラサットバ 21 回」のように、やりながら数えるルーチンに。時間軸の習慣の行でも、プロジェクトの画面のルーチン目標の行でも使えます。
+
+| 操作 | どうなるか |
+|---|---|
+| 習慣・ルーチン目標の … →「回数を数える…」 | めざす回数を決める（名前に「21回」とあれば、21 が入っている）。行の名前の下に「0/21 回 ＋1」 |
+| ＋1 | 1 回数える。めざす回数に届くと、チェックが付く（そのあとは ＋1 を出さない） |
+| … →「1 回へらす」「回数を変える…」 | 押しまちがいを直す・めざす数や今の数を直す。「回数を変える…」の小窓から、数えるのをやめることもできる |
+
+- 数は期間ごとに 0 から（毎日のものは日ごと、毎週は週ごと、毎月は月ごと。◯日ごと などの間隔のあるものは日ごと）。「その日」で出している前の期間の分（毎月の 11/30 を 12/1 に出しているとき など）は、その期間に数える
+- 数えた日の記録が残る（`Habit.reps.log`。振り返りで、その日に数えた回数を出せる。`repsOn`）
+- へらしても、チェックは変えない。自分でチェックを付けた・外したときも、回数はそのまま
+- 3 段階（低・中・上）と一緒に付けてもよい（名前の下に、段階の行と回数の行が並ぶ）
+
 ### 目標を細かく分ける（中身のプロジェクト）
 
 大きな目標（「ALL IN ONE 完了」）の細かいステップは、別のプロジェクト（「ALL IN ONE 完遂」）に並べ、目標とつなげます。メインの目標は 1 行のまま、細かいステップは中身のほうに分かれます。
@@ -201,6 +216,11 @@ function App() {
 習慣の 3 段階の色は `--pl-tier-top`（上。濃紫 `#4a2a6e`、暗い画面では `#a07cd0`）・`--pl-tier-top-text`（濃紫の上の ✓ と文字の色）・`--pl-tier-low`（低。`--pl-accent` を薄くした緑）です。中は `--pl-accent` です。
 
 チェックの丸・四角の枠は、`--pl-muted` と `--pl-border` を混ぜた色です（区切り線より濃い）。中は `--pl-panel` で塗るので、中のプロジェクトの灰色（`--pl-panel-2`）や「今日」の色の帯の上でも見えます。
+
+### 0.19.0 で変えたこと
+
+- 習慣・ルーチン目標に、回数を数える（「12/21 回 ＋1」）を足した。… →「回数を数える…」。めざす回数に届くとチェックが付き、回数は期間ごとに 0 から
+- データの形: `Habit.reps`（めざす回数と、日ごとに数えた記録）を足した（前の版のデータは、そのまま読める）
 
 ### 0.18.0 で変えたこと
 
@@ -315,6 +335,7 @@ data = applyChanges(data, toggleDone(data, data.tasks[0], now))
 | プロジェクト | `newProject` `topProjects` `childProjects` `moveProject` `removeProject` `reorderProjects` `projectGoals`（終えていないもの・終えたもの＝新しく終えた順）`reorderGoals` `moveGoalToProject(data, goalId, projectId, { overId, after }, now)`（期日目標を、ほかのプロジェクトへ移す。下ろした先のまだのやることもそろえる） |
 | 習慣の 3 段階 | `setHabitTiers(habit, { low, mid, top } \| undefined, now)` 3 段階にする・中身を変える・やめる／`setHabitLevel(habit, day, 1 \| 2 \| 3, now)` その日（その期間）の段階を決める／`habitLevelOn(habit, day)` その日の段階（記録が無ければ undefined）／`tiersLabel(tiers)` 「低 3分・中 10分・上 30分」／`LEVEL_NAME` 低・中・上。チェック（`toggleHabit` など）で「低」が付き、外すと消える |
 | 回数の目標 | `setCount(data, task, { target, done } \| undefined, now)` 回数の目標にする・直す・やめる／`addCount(data, task, 1, now)` 足す（-1 でへらす）／`countedTask(data, task)` 数える項目（下ろした先なら元）／`countsOn(data, day)` その日に足した回数 |
+| ルーチンの回数 | `setHabitReps(habit, { target, done?, day? } \| undefined, now)` 回数を数えるルーチンにする・直す・やめる／`addHabitRep(data, habit, 1, day, now, check?)` 数える（-1 でへらす。届いたら check の変更も一緒に）／`habitRepsOn(habit, day)` その日を含む期間に数えた回数／`repsOn(data, day)` その日に数えた回数 |
 | 目標を細かく分ける | `splitGoal(data, goal, name, now)` 中身のプロジェクトを作る／`linkGoal(data, goal, project, now)` 今あるものをつなぐ／`unlinkGoal(project, now)`／`goalBreakdown(data, goal)` 中身と進み具合／`breakdownOf(data, project)` どの目標の中身か／`linkableProjects(data, goal)` つなげるもの |
 | 振り返り | `doneOn(data, day, now)` その日に済ませたこと（やめたものは入れない）／`canceledOn(data, day, now)` その日にやめたこと／`streak(habit, now)` 続いた日数／`toggleHabitOnDay` `finishOnDay`（過ぎた日に付け直す）／`habitActiveOn(habit, day)` その日に続けていたか（始める前・終えたあと・休んでいた間は数えない。「毎日 3/4」の分母に使う）／`habitRecord(habit, now)` 始めてから終えるまでの、できた数と期間の数 |
 | 日付 | `dayKey` `weekKey` `weekStart` `addDays` `periodLabel` `dueLabel` `shortDueLabel` |
