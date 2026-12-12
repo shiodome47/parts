@@ -1615,6 +1615,45 @@ export function reorderGoals(data: PlannerData, ids: string[], activeId: string,
   return { tasks }
 }
 
+/** 期日目標をほかのプロジェクトへ移すときの、入る位置（落とした先の期日目標と、そのすぐ下か） */
+export interface GoalDropPlace {
+  overId?: string
+  after?: boolean
+}
+
+/**
+ * 期日目標を、ほかのプロジェクトへ移す（プロジェクトの画面で、ほかのカードへドラッグしたとき・… →「プロジェクトを変える…」）。
+ * - 入る位置: place.overId（移す先の、終えていない期日目標）があれば、その上（after なら下）の席。無ければ、いちばん下の席。
+ *   日付のあるものは、今までどおり日付の順に並ぶ（席は、日付の無いものの並びに効く）
+ * - 下ろしてある、まだ終えていないやること（下ろした先・さらにその先）のプロジェクトも、そろえる
+ * - 同じプロジェクト・プロジェクトが無い・期日目標でない（下ろした先など）・終えたものは、何もしない
+ */
+export function moveGoalToProject(data: PlannerData, goalId: string, projectId: string, place: GoalDropPlace, now: Date): Changes {
+  const goal = data.tasks.find((x) => x.id === goalId)
+  if (!goal || !isProjectGoal(goal) || goal.doneAt || goal.projectId === projectId) return {}
+  if (!data.projects.some((p) => p.id === projectId)) return {}
+  const t = iso(now)
+  const moved: Task = { ...goal, projectId, updatedAt: t }
+  const others = projectGoals(data, projectId).open.filter((x) => x.id !== goalId)
+  const at = place.overId ? others.findIndex((x) => x.id === place.overId) : -1
+  let seated: Task[]
+  if (at < 0) {
+    seated = [{ ...moved, goalOrder: nextGoalOrder(data, projectId) }]
+  } else {
+    // 落とした先の上（下）に入れて、移す先の席を 0, 1, 2 … と振り直す（変わったものだけ保存する）
+    const ids = others.map((x) => x.id)
+    ids.splice(at + (place.after ? 1 : 0), 0, goalId)
+    const byId = new Map([...others.map((x) => [x.id, x] as const), [goalId, moved] as const])
+    seated = ids
+      .map((id, goalOrder) => ({ x: byId.get(id)!, goalOrder }))
+      .filter(({ x, goalOrder }) => x.id === goalId || x.goalOrder !== goalOrder)
+      .map(({ x, goalOrder }) => ({ ...x, goalOrder, updatedAt: t }))
+  }
+  const copies = new Set(descendantsOf(data.tasks, goalId, now))
+  const follow = data.tasks.filter((x) => copies.has(x.id) && !x.doneAt).map((x) => ({ ...x, projectId, updatedAt: t }))
+  return { tasks: [...seated, ...follow] }
+}
+
 // ─── ドラッグで、ほかの欄へ移す ─────────────────────────────────
 
 /** やることの欄を、手前から先へ並べたもの（今日 → 明日 → 今週 → 来週 → 数か月 → 1年 → 一生） */

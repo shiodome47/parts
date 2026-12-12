@@ -64,8 +64,8 @@ export function SortableList({
 }
 
 /** 並べ替えられる行に付けるもの（ref・見た目の動き・ドラッグの合図） */
-export function useSortableRow(id: string, disabled: boolean | { draggable: boolean; droppable: boolean } = false) {
-  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id, disabled })
+export function useSortableRow(id: string, disabled: boolean | { draggable: boolean; droppable: boolean } = false, data?: Record<string, unknown>) {
+  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id, disabled, ...(data ? { data } : {}) })
   const hint = useContext(DropHintContext)
   const style: CSSProperties = {
     transform: CSS.Translate.toString(transform),
