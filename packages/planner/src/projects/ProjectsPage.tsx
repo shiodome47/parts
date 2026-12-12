@@ -42,6 +42,7 @@ import { CountControl, useCountMenu } from '../ui/Count'
 import { useCheckDayMenu, useDoneDayMenu } from '../ui/DoneDay'
 import { parseRepeat, REPEAT_CUSTOM, REPEAT_VALUES, repeatValue, repeatValueName, repeatValuesFor, rollingChip, useRollingMenu, withRepeat } from '../ui/Rolling'
 import { levelClass, TierLine, useTiersMenu } from '../ui/Tiers'
+import { RepsControl, useRepsMenu } from '../ui/Reps'
 import { useGoalProjectMenu, useProjectMenu } from '../ui/ProjectPick'
 
 const PERIODS: Period[] = ['day', 'week', 'month', 'year']
@@ -711,6 +712,10 @@ function RoutineRow({ r, data, apply, now }: { r: Habit; data: PlannerData; appl
   const tiers = useTiersMenu(r, apply)
   // ほかのプロジェクトへ移す・外す
   const projectMenu = useProjectMenu(r, data, apply, now)
+  // 回数を数える（時間軸と同じ。毎年の日付を決めたものは、いまの回の期間の分）
+  const repsDay = turn ? turn.due : now
+  const repsMenu = useRepsMenu(r, data, repsDay, apply)
+  const checkRow = (d: PlannerData, h: Habit) => (turn ? checkHabitFor(d, h, turn.due, now) : toggleHabitAll(d, h, now))
   const title = (
     <NoteTitle
       title={r.title}
@@ -739,17 +744,18 @@ function RoutineRow({ r, data, apply, now }: { r: Habit; data: PlannerData; appl
         aria-label={checked ? `「${r.title}」のチェックを外す` : `「${r.title}」をチェック`}
         className="pl-square"
         // 時間軸に下ろしたもの（やること）があれば、その「終えた」も合わせる（時間軸のチェックと同じ）
-        onClick={() => apply(turn ? checkHabitFor(data, r, turn.due, now) : toggleHabitAll(data, r, now))}
+        onClick={() => apply(checkRow(data, r))}
       >
         {checked && <Check aria-hidden="true" />}
       </button>
       {/* 名前と、くり返し・その日。カードがせまくて並ばないときは、くり返し・その日を、名前の下の行へ回す（名前を押しつぶさない） */}
       <div className="pl-routine-main">
-        {/* 3 段階のものは、名前の下に中身（まだ）か、低・中・上（済み） */}
-        {r.tiers ? (
+        {/* 3 段階のものは、名前の下に中身（まだ）か、低・中・上（済み）。回数を数えるものは「12/21 回 ＋1」 */}
+        {r.tiers || r.reps ? (
           <div className="pl-goal-main">
             {title}
-            <TierLine habit={r} checked={checked} day={now} apply={apply} />
+            {r.tiers && <TierLine habit={r} checked={checked} day={now} apply={apply} />}
+            <RepsControl habit={r} data={data} day={repsDay} checked={checked} check={checkRow} apply={apply} />
           </div>
         ) : (
           title
@@ -788,6 +794,7 @@ function RoutineRow({ r, data, apply, now }: { r: Habit; data: PlannerData; appl
           { label: r.note ? 'メモを見る' : 'メモを書く', onSelect: () => opener.note?.() },
           ...rollingMenu.items,
           tiers.item,
+          ...repsMenu.items,
           ...projectMenu.items,
           'separator',
           ...checkDay.items,
@@ -801,6 +808,7 @@ function RoutineRow({ r, data, apply, now }: { r: Habit; data: PlannerData; appl
       {rollingMenu.dialog}
       {checkDay.dialog}
       {projectMenu.dialog}
+      {repsMenu.dialog}
     </li>
   )
 }

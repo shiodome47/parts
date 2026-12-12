@@ -37,6 +37,7 @@ import { isMonthOnly, isRolling, isYearlyDated, whenLabel } from '../core'
 import { NoteDialog, useClickOrDouble } from './NoteDialog'
 import { useHabitEnd } from './EndedHabits'
 import { CountControl, useCountMenu } from './Count'
+import { RepsControl, useRepsMenu } from './Reps'
 import { useCheckDayMenu, useDoneDayMenu } from './DoneDay'
 import { rollingChip, useRollingMenu } from './Rolling'
 
@@ -278,6 +279,10 @@ export function HabitRow({
   const levelDay = auto && dueDay && !isRolling(habit) ? dueDay : now
   // プロジェクトへ入れる・移す・外す
   const projectMenu = useProjectMenu(habit, data, apply, now)
+  // 回数を数える（ヴァジュラサットバ 21 回 など）。数えるのは、段階と同じく、行に出している期間の分
+  const repsMenu = useRepsMenu(habit, data, levelDay, apply)
+  // その行のチェック（回数がめざす数に届いたときにも使う）
+  const checkRow = (d: PlannerData, h: typeof habit) => checkHabitFor(d, h, auto || isYearlyDated(h) ? dueDay : undefined, now)
   // やることに移す: 習慣（と、チェックの記録）は消えるので、下の知らせから取り消せるようにする
   const notify = useNotice()
   const moveToTask = () => {
@@ -317,15 +322,16 @@ export function HabitRow({
         className="pl-square"
         // 「その日」で出している前・次の期間の分（11/30 など）は、その期間にチェックを付ける
         // 毎年の日付を決めたものは、どの欄でも、行に出している回（次の 1 回）にチェックを付ける
-        onClick={() => apply(checkHabitFor(data, habit, auto || isYearlyDated(habit) ? dueDay : undefined, now))}
+        onClick={() => apply(checkRow(data, habit))}
       >
         {checked && <Check aria-hidden="true" />}
       </button>
-      {/* 3 段階の習慣は、名前の下に中身（まだ）か、低・中・上（済み）。名前の幅を狭めないように */}
-      {habit.tiers ? (
+      {/* 3 段階の習慣は、名前の下に中身（まだ）か、低・中・上（済み）。回数を数えるものは「12/21 回 ＋1」。名前の幅を狭めないように */}
+      {habit.tiers || habit.reps ? (
         <div className="pl-goal-main">
           {title}
-          <TierLine habit={habit} checked={checked} day={levelDay} apply={apply} />
+          {habit.tiers && <TierLine habit={habit} checked={checked} day={levelDay} apply={apply} />}
+          <RepsControl habit={habit} data={data} day={levelDay} checked={checked} check={checkRow} apply={apply} />
         </div>
       ) : (
         title
@@ -400,6 +406,7 @@ export function HabitRow({
             : []),
           ...rollingMenu.items,
           tiers.item,
+          ...repsMenu.items,
           ...projectMenu.items,
           'separator',
           ...checkDay.items,
@@ -414,6 +421,7 @@ export function HabitRow({
       {rollingMenu.dialog}
       {checkDay.dialog}
       {projectMenu.dialog}
+      {repsMenu.dialog}
       <NoteDialog
         open={noteOpen}
         title={habit.title}
