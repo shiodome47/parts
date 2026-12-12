@@ -1,4 +1,4 @@
-import { ChevronRight, Maximize2, Minimize2 } from 'lucide-react'
+import { ChevronRight, ListOrdered, Maximize2, Minimize2 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react'
 import { safeLocalStore } from '../ui/storage'
 import { periodLabel } from '../core'
@@ -30,7 +30,7 @@ import { BoardDnd, DropZone, useBoardDrag, type BoardDrop, type ListKey } from '
 import { PRIORITIES, type Period, type PlannerData, type Priority } from '../core'
 import type { PlannerStore } from '../ui/types'
 import { AddInput, HabitRow, ProjectDot, TaskRow } from '../ui/Rows'
-import { GROUP_DROP, groupHabits, habitDropChanges, type HabitGroup } from './habitGroups'
+import { GROUP_DROP, groupHabits, habitDropChanges, habitLayout as layoutHabits, type HabitGroup } from './habitGroups'
 import type { HabitView } from '../core'
 import { JumpBar, scrollToElement } from '../ui/JumpBar'
 import { EndedHabits } from '../ui/EndedHabits'
@@ -41,27 +41,35 @@ const WIDE_KEY = 'planner:wideColumn'
 /** 開いている、プロジェクトごとの習慣のまとまり（「today:プロジェクトの id」の一覧。この端末だけに覚えておく） */
 const GROUPS_KEY = 'planner:openHabitGroups'
 
-function readOpenGroups(): Set<string> {
+/** 習慣を、プロジェクトでまとめずに作業順に並べている列（「today」などの一覧。この端末だけに覚えておく） */
+const FLAT_KEY = 'planner:flatHabitColumns'
+
+function readKeySet(storeKey: string): Set<string> {
   try {
-    const list: unknown = JSON.parse(safeLocalStore.get(GROUPS_KEY) ?? '[]')
+    const list: unknown = JSON.parse(safeLocalStore.get(storeKey) ?? '[]')
     return new Set(Array.isArray(list) ? list.filter((x): x is string => typeof x === 'string') : [])
   } catch {
     return new Set()
   }
 }
 
-/** 開いているまとまりと、開く・閉じる（ほかの列の分を消さないよう、覚えている値を読み直してから書く） */
-function useOpenGroups(): [Set<string>, (key: string) => void] {
-  const [open, setOpen] = useState(readOpenGroups)
+/** 覚えている一覧と、入れる・外す（ほかの列の分を消さないよう、覚えている値を読み直してから書く） */
+function useKeySet(storeKey: string): [Set<string>, (key: string) => void] {
+  const [set, setSet] = useState(() => readKeySet(storeKey))
   const toggle = (key: string) => {
-    const next = readOpenGroups()
+    const next = readKeySet(storeKey)
     if (next.has(key)) next.delete(key)
     else next.add(key)
-    safeLocalStore.set(GROUPS_KEY, JSON.stringify([...next]))
-    setOpen(next)
+    safeLocalStore.set(storeKey, JSON.stringify([...next]))
+    setSet(next)
   }
-  return [open, toggle]
+  return [set, toggle]
 }
+
+/** 開いているまとまりと、開く・閉じる */
+const useOpenGroups = () => useKeySet(GROUPS_KEY)
+/** 作業順に並べている列と、切り替え */
+const useFlatColumns = () => useKeySet(FLAT_KEY)
 
 /** 欄の名前（ドラッグの落とし先）。やること: tasks:today・tasks:tomorrow …／習慣: habits:day・habits:week … */
 const taskKey = (list: PlaceTarget): ListKey => `tasks:${list}`
@@ -78,12 +86,13 @@ const SLOT = 'slot:'
 const ownHabits = (col: ColumnView): HabitView[] => col.habits.filter((v) => !v.auto)
 const slotHabits = (col: ColumnView): HabitView[] => col.habits.filter((v) => v.auto)
 
-/** 列の習慣の並び。ids は、並べ替えられる行（この列の期間の習慣で、見えているもの）。画面の並び順 */
-function habitLayout(col: ColumnView, data: PlannerData, openGroups: Set<string>): { single: HabitView[]; groups: HabitGroup[]; ids: string[] } {
-  // 同じプロジェクトの習慣が 2 つ以上あれば、1 行（「ヨガ あと 8」）にまとめてたたむ
-  const { single, groups } = groupHabits(ownHabits(col), data)
-  const ids = [...single, ...groups.flatMap((g) => (openGroups.has(groupKey(col.horizon, g.project.id)) ? g.views : []))].map((v) => v.habit.id)
-  return { single, groups, ids }
+/**
+ * 列の習慣の並び。ids は、並べ替えられる行（この列の期間の習慣で、見えているもの）。画面の並び順。
+ * ふつうは、同じプロジェクトの習慣が 2 つ以上あれば、1 行（「ヨガ あと 8」）にまとめてたたむ。
+ * flat（作業順）なら、まとめずに、習慣の並びのまま 1 本に並べる
+ */
+function habitLayout(col: ColumnView, data: PlannerData, openGroups: Set<string>, flat: boolean): { single: HabitView[]; groups: HabitGroup[]; ids: string[] } {
+  return layoutHabits(ownHabits(col), data, flat, (projectId) => openGroups.has(groupKey(col.horizon, projectId)))
 }
 
 /** ドラッグで落とせなかったときに出す、わけ */
@@ -103,6 +112,7 @@ export function Board({ data, store, now }: { data: PlannerData; store: PlannerS
   const columns = useMemo(() => buildColumns(data, now), [data, now])
   const boardRef = useRef<HTMLDivElement>(null)
   const [openGroups, toggleGroup] = useOpenGroups()
+  const [flatColumns, toggleFlat] = useFlatColumns()
   // ドラッグで落とせなかったときの、わけ（下に、しばらく出す）
   const notify = useNotice()
 
@@ -179,7 +189,9 @@ export function Board({ data, store, now }: { data: PlannerData; store: PlannerS
     const col = columns.find((c) => c.habitPeriod === period)
     const habit = data.habits.find((x) => x.id === id)
     if (!col || !habit) return
-    const { groups, ids } = habitLayout(col, data, openGroups)
+    const flat = flatColumns.has(col.horizon)
+    // 作業順の列には、まとまりが無い（並べ替えだけ。ほかの列から落としても、プロジェクトはそのまま）
+    const { groups, ids } = habitLayout(col, data, openGroups, flat)
     const open = (projectId: string) => {
       if (!openGroups.has(groupKey(col.horizon, projectId))) toggleGroup(groupKey(col.horizon, projectId))
     }
@@ -207,7 +219,7 @@ export function Board({ data, store, now }: { data: PlannerData; store: PlannerS
     // 入った先が、閉じているまとまりなら、開いて見えるようにする
     const after = applyChanges(data, changes)
     const next = buildColumns(after, now).find((c) => c.habitPeriod === period)
-    const joined = next ? groupHabits(ownHabits(next), after).groups.find((g) => g.views.some((v) => v.habit.id === id)) : undefined
+    const joined = next && !flat ? groupHabits(ownHabits(next), after).groups.find((g) => g.views.some((v) => v.habit.id === id)) : undefined
     if (joined) open(joined.project.id)
   }
 
@@ -279,6 +291,8 @@ export function Board({ data, store, now }: { data: PlannerData; store: PlannerS
             now={now}
             openGroups={openGroups}
             toggleGroup={toggleGroup}
+            flat={flatColumns.has(col.horizon)}
+            onToggleFlat={() => toggleFlat(col.horizon)}
             wide={wide === col.horizon}
             onToggleWide={() => {
               const next = wide === col.horizon ? null : col.horizon
@@ -318,6 +332,8 @@ function Column({
   now,
   openGroups,
   toggleGroup,
+  flat,
+  onToggleFlat,
   wide,
   onToggleWide,
 }: {
@@ -328,6 +344,9 @@ function Column({
   /** 開いている、プロジェクトごとの習慣のまとまり */
   openGroups: Set<string>
   toggleGroup: (key: string) => void
+  /** 習慣を、プロジェクトでまとめずに作業順に並べる */
+  flat: boolean
+  onToggleFlat: () => void
   wide: boolean
   onToggleWide: () => void
 }) {
@@ -338,8 +357,10 @@ function Column({
   const own = ownHabits(col)
   const slot = slotHabits(col)
   const doneHabits = own.filter((x) => x.checked).length
-  // 同じプロジェクトの習慣は、1 行にまとめてたたむ。並べ替えるのは、この列の期間の習慣で、見えているものだけ
-  const { single, groups, ids: ownHabitIds } = habitLayout(col, data, openGroups)
+  // 同じプロジェクトの習慣は、1 行にまとめてたたむ（作業順なら、まとめずに 1 本に並べる）。並べ替えるのは、この列の期間の習慣で、見えているものだけ
+  const { single, groups, ids: ownHabitIds } = habitLayout(col, data, openGroups, flat)
+  // 切り替えは、まとまりができるとき（同じプロジェクトの習慣が 2 つ以上あるとき）だけ出す。作業順にしている間は、戻せるように出す
+  const canFlat = !!col.habitPeriod && (flat || groupHabits(own, data).groups.length > 0)
   const openTasks = col.tasks.filter((x) => !x.done && !x.faded).length + slot.filter((x) => !x.checked).length
 
   return (
@@ -364,6 +385,19 @@ function Column({
           </h2>
           {wide ? <Minimize2 className="pl-wide-mark" aria-hidden="true" /> : <Maximize2 className="pl-wide-mark" aria-hidden="true" />}
         </button>
+        {/* 習慣を、プロジェクトに関係なく作業順に並べる（押すと、プロジェクトごとのまとまりに戻る）。この端末だけに覚えておく */}
+        {canFlat && (
+          <button
+            type="button"
+            className={`pl-flat-toggle${flat ? ' pl-flat-on' : ''}`}
+            aria-pressed={flat}
+            aria-label={`${HORIZON_NAME[h]}の習慣を、作業順に並べる`}
+            title={flat ? 'プロジェクトごとにまとめて出す' : 'プロジェクトに関係なく、作業順に並べる（ドラッグで並べ替え）'}
+            onClick={onToggleFlat}
+          >
+            <ListOrdered aria-hidden="true" />
+          </button>
+        )}
         {own.length > 0 && (
           <span className={`pl-header-count${doneHabits === own.length ? ' pl-count-full' : ''}`} title="済んだ習慣">
             {doneHabits}/{own.length}

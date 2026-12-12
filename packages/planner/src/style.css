@@ -1487,6 +1487,39 @@
   height: 14px;
   color: var(--pl-muted);
 }
+/* 習慣を作業順に並べる切り替え（見出しの横の小さなボタン。押している間は色が付く） */
+.planner .pl-flat-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  align-self: center;
+  flex-shrink: 0;
+  width: 26px;
+  height: 26px;
+  margin: -4px auto -4px 0;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--pl-muted);
+  cursor: pointer;
+}
+.planner .pl-flat-toggle svg {
+  width: 15px;
+  height: 15px;
+}
+.planner .pl-flat-toggle:hover {
+  background: var(--pl-panel-2);
+}
+.planner .pl-flat-toggle.pl-flat-on {
+  border-color: color-mix(in srgb, var(--pl-accent) 45%, transparent);
+  background: color-mix(in srgb, var(--pl-accent) 14%, transparent);
+  color: var(--pl-accent);
+}
+.planner .pl-flat-toggle:focus-visible {
+  outline: 2px solid var(--pl-accent);
+  outline-offset: 1px;
+}
 /* 時間軸でも、名前は折り返して全部出す（印・日付が入りきらなければ次の行へ） */
 .planner .pl-column .pl-title-button.pl-task-title {
   align-items: flex-start;
