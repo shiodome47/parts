@@ -17,7 +17,16 @@ export interface MenuItem {
  * 「…」を押すと出る小さな選択肢の一覧（外側を押す・Esc・スクロールで閉じる）。
  * 一覧は列の外（ページのいちばん外側）に出し、下に入りきらなければ上に開く（列の端で見切れないように）
  */
-export function Menu({ label, items, header }: { label: string; items: (MenuItem | 'separator')[]; header?: ReactNode }) {
+export function Menu({
+  label,
+  items,
+  header,
+}: {
+  label: string
+  items: (MenuItem | 'separator')[]
+  /** 一覧の上に出すもの（押したら閉じたいときは、close を受け取る形で渡す） */
+  header?: ReactNode | ((close: () => void) => ReactNode)
+}) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
   const buttonRef = useRef<HTMLButtonElement>(null)
@@ -131,7 +140,7 @@ export function Menu({ label, items, header }: { label: string; items: (MenuItem
         // ページのいちばん外に出すので、見た目（.planner の中だけに効く）を同じにするため、外枠をまねる
         <div className={scopeOf(ref.current)?.className ?? 'planner'} data-theme={scopeOf(ref.current)?.dataset.theme}>
         <div className="pl-menu-list" role="menu" aria-label={label} ref={listRef} style={pos} onKeyDown={onListKey}>
-          {header}
+          {typeof header === 'function' ? header(closeToButton) : header}
           {items.map((item, i) =>
             item === 'separator' ? (
               <div key={`s${i}`} className="pl-menu-separator" role="separator" />

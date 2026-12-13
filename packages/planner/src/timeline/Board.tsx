@@ -107,7 +107,8 @@ const BLOCK_TEXT: Record<DropBlock, string> = {
 /**
  * 時間軸ボード。今日・今週・数か月・1年・一生を横に並べる（スマホでは横にめくる）。
  * どの列も「習慣」と「やること（A1, B1 …）」の 2 段。今日の列だけ「明日」の欄がある。
- * 行は、ドラッグで並べ替えられ、ほかの欄（ほかの列・明日・来週）へも移せる（やることは、やることの欄へ。習慣は、習慣の欄へ）
+ * 行は、ドラッグで並べ替えられ、ほかの欄（ほかの列・明日・来週）へも移せる（やることは、やることの欄へ。習慣は、習慣の欄へ）。
+ * 習慣は、習慣の列より短い期間の列の、やることの欄へも落とせる（今回だけ、やることにする。習慣はそのまま）
  */
 export function Board({ data, store, now }: { data: PlannerData; store: PlannerStore; now: Date }) {
   const columns = useMemo(() => buildColumns(data, now), [data, now])
@@ -138,15 +139,26 @@ export function Board({ data, store, now }: { data: PlannerData; store: PlannerS
       const habit = slotHabit(id, from)
       return habit ? habitPlaceTargets(habit).map(taskKey) : []
     }
-    if (kind === 'habit') return columns.flatMap((c) => (c.habitPeriod && habitKey(c.habitPeriod) !== from ? [habitKey(c.habitPeriod)] : []))
+    if (kind === 'habit') {
+      // ほかの期間の習慣の欄（その期間の習慣になる）
+      const periods = columns.flatMap((c) => (c.habitPeriod && habitKey(c.habitPeriod) !== from ? [habitKey(c.habitPeriod)] : []))
+      // 習慣の列より短い期間の列の、やることの欄（今回だけ、やることにする）。済んだものは、やることにしない
+      const habit = data.habits.find((x) => x.id === id)
+      const view = columns.flatMap((c) => c.habits).find((v) => v.habit.id === id && !v.auto)
+      const once = habit && view && !view.checked ? habitPlaceTargets(habit).map(taskKey) : []
+      return [...periods, ...once]
+    }
     const task = data.tasks.find((t) => t.id === id)
     return task ? taskDropTargets(data, task, now).map(taskKey) : []
   }
 
-  /** ルーチンの行を、やることの並びへ落とした: その欄のやることにする（落とした行の優先度・位置へ。帯なら、その優先度の一番下） */
-  const dropSlotRow = ({ id, from, to, over }: BoardDrop) => {
-    const habit = slotHabit(id, from)
-    if (!habit || !to.startsWith('tasks:') || !targetsOf('task', id, from).includes(to)) return
+  /**
+   * ルーチンの行を、やることの並びへ落とした: その欄のやることにする（落とした行の優先度・位置へ。帯なら、その優先度の一番下）。
+   * やることの欄の上に出しているルーチン（slot）と、習慣の欄の行（今回だけ、やることにする）の、どちらも
+   */
+  const dropRoutineToTasks = ({ kind, id, from, to, over }: BoardDrop) => {
+    const habit = kind === 'habit' ? data.habits.find((x) => x.id === id) : slotHabit(id, from)
+    if (!habit || !to.startsWith('tasks:') || !targetsOf(kind, id, from).includes(to)) return
     const list = to.slice('tasks:'.length) as PlaceTarget
     notify(null)
     void store.apply(
@@ -161,7 +173,7 @@ export function Board({ data, store, now }: { data: PlannerData; store: PlannerS
   }
 
   const dropTaskRow = (drop: BoardDrop) => {
-    if (drop.from.startsWith(SLOT)) return dropSlotRow(drop)
+    if (drop.from.startsWith(SLOT)) return dropRoutineToTasks(drop)
     const { id, from, to, over } = drop
     const task = data.tasks.find((t) => t.id === id)
     if (!task) return
@@ -279,7 +291,7 @@ export function Board({ data, store, now }: { data: PlannerData; store: PlannerS
           scrollToElement(boardRef.current?.querySelector(`[data-horizon="${h}"]`), true)
         }}
       />
-      <BoardDnd targetsOf={targetsOf} onStart={() => notify(null)} onDrop={(drop) => (drop.kind === 'task' ? dropTaskRow(drop) : dropHabitRow(drop))} ghost={ghost}>
+      <BoardDnd targetsOf={targetsOf} onStart={() => notify(null)} onDrop={(drop) => (drop.kind === 'task' ? dropTaskRow(drop) : drop.to.startsWith('tasks:') ? dropRoutineToTasks(drop) : dropHabitRow(drop))} ghost={ghost}>
         <BoardGrid
           boardRef={boardRef}
           // PC: 広げた列だけ 2 倍の幅に（スマホでは CSS で横に並べてめくるので、これは効かない）
