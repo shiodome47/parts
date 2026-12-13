@@ -2526,3 +2526,17 @@
     inset: -7px -2px;
   }
 }
+/* 列の見出しの横の、小さな切り替えを並べる場所（上下の入れ替え・作業順） */
+.planner .pl-column-tools {
+  display: inline-flex;
+  align-items: center;
+  align-self: center;
+  gap: 2px;
+  margin: -4px auto -4px 0;
+}
+.planner .pl-column-tools:empty {
+  display: none;
+}
+.planner .pl-column-tools .pl-flat-toggle {
+  margin: 0;
+}

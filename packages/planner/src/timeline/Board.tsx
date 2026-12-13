@@ -1,4 +1,4 @@
-import { ChevronRight, ListOrdered, Maximize2, Minimize2 } from 'lucide-react'
+import { ArrowDownUp, ChevronRight, ListOrdered, Maximize2, Minimize2 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react'
 import { safeLocalStore } from '../ui/storage'
 import { periodLabel } from '../core'
@@ -35,6 +35,7 @@ import type { HabitView } from '../core'
 import { JumpBar, scrollToElement } from '../ui/JumpBar'
 import { EndedHabits } from '../ui/EndedHabits'
 import { useNotice } from '../ui/notice'
+import { useTasksFirst } from '../ui/tasksFirst'
 
 /** 広げている列（この端末だけに覚えておく） */
 const WIDE_KEY = 'planner:wideColumn'
@@ -113,6 +114,8 @@ export function Board({ data, store, now }: { data: PlannerData; store: PlannerS
   const boardRef = useRef<HTMLDivElement>(null)
   const [openGroups, toggleGroup] = useOpenGroups()
   const [flatColumns, toggleFlat] = useFlatColumns()
+  // やることを、習慣より上に出す（すべての列と、プロジェクトの画面で 1 つの設定。見せ方だけ）
+  const [tasksFirst, toggleTasksFirst] = useTasksFirst()
   // ドラッグで落とせなかったときの、わけ（下に、しばらく出す）
   const notify = useNotice()
 
@@ -293,6 +296,9 @@ export function Board({ data, store, now }: { data: PlannerData; store: PlannerS
             toggleGroup={toggleGroup}
             flat={flatColumns.has(col.horizon)}
             onToggleFlat={() => toggleFlat(col.horizon)}
+            tasksFirst={tasksFirst}
+            // 切り替えは、いちばん左の列（今日）の見出しの横に 1 つだけ出す（押すと、すべての列が入れ替わる）
+            onToggleTasksFirst={col === columns[0] ? toggleTasksFirst : undefined}
             wide={wide === col.horizon}
             onToggleWide={() => {
               const next = wide === col.horizon ? null : col.horizon
@@ -334,6 +340,8 @@ function Column({
   toggleGroup,
   flat,
   onToggleFlat,
+  tasksFirst,
+  onToggleTasksFirst,
   wide,
   onToggleWide,
 }: {
@@ -347,6 +355,10 @@ function Column({
   /** 習慣を、プロジェクトでまとめずに作業順に並べる */
   flat: boolean
   onToggleFlat: () => void
+  /** 習慣とやることの上下を入れ替えて、やることを上に出す（見せ方だけ。すべての列で同じ） */
+  tasksFirst: boolean
+  /** 上下を入れ替える切り替え（この列に切り替えを出すときだけ） */
+  onToggleTasksFirst?: () => void
   wide: boolean
   onToggleWide: () => void
 }) {
@@ -362,6 +374,68 @@ function Column({
   // 切り替えは、まとまりができるとき（同じプロジェクトの習慣が 2 つ以上あるとき）だけ出す。作業順にしている間は、戻せるように出す
   const canFlat = !!col.habitPeriod && (flat || groupHabits(own, data).groups.length > 0)
   const openTasks = col.tasks.filter((x) => !x.done && !x.faded).length + slot.filter((x) => !x.checked).length
+
+  // 習慣の欄（この列の期間の習慣）
+  const habitsBlock = col.habitPeriod && (
+    <DropZone key="habits" list={habitKey(col.habitPeriod)} column={h} main className="pl-block">
+      <h3 className="pl-block-title">
+        習慣
+        {own.length > 0 && (
+          <span className={`pl-count${doneHabits === own.length ? ' pl-count-full' : ''}`} data-testid={`habits-${h}`}>
+            {doneHabits}/{own.length}
+          </span>
+        )}
+      </h3>
+      {/* 落としたときの動き（並べ替え・プロジェクトへ移す・ほかの期間へ移す）は、Board の dropHabitRow */}
+      <SortableContext id={habitKey(col.habitPeriod)} items={ownHabitIds} strategy={verticalListSortingStrategy}>
+        <ul className="pl-list">
+          {single.map((v) => (
+            <HabitRow key={v.habit.id} view={v} data={data} store={store} now={now} column={h} />
+          ))}
+          {groups.map((g) => (
+            <HabitGroupRow
+              key={g.project.id}
+              group={g}
+              list={habitKey(col.habitPeriod!)}
+              column={h}
+              open={openGroups.has(groupKey(h, g.project.id))}
+              onToggle={() => toggleGroup(groupKey(h, g.project.id))}
+              data={data}
+              store={store}
+              now={now}
+            />
+          ))}
+        </ul>
+      </SortableContext>
+      <AddInput
+        placeholder="＋ 習慣を足す"
+        label={`${HORIZON_NAME[h]}の習慣を足す`}
+        onAdd={(title) => void store.apply({ habits: [newHabit(data, { title, period: col.habitPeriod! }, now)] })}
+      />
+      {/* 終えた習慣（卒業・お休み）は、一番下にたたんでおく */}
+      <EndedHabits habits={col.ended} data={data} store={store} now={now} />
+    </DropZone>
+  )
+
+  // やることの欄（「その日」が来た、ほかの期間のルーチンも、やることの上に）
+  const tasksBlock = (
+    <DropZone key="tasks" list={taskKey(h)} column={h} main className="pl-block">
+      <h3 className="pl-block-title">
+        やること
+        {openTasks > 0 && <span className="pl-count">{openTasks}</span>}
+      </h3>
+      {/* 「その日」が来た、ほかの期間のルーチン（毎週・毎月・毎年の回 など）。その日にやることとして、やることの上に出す（並べ替えはしない） */}
+      <SlotHabits views={slot} column={h} data={data} store={store} now={now} />
+      <TaskGroups list={h} views={col.tasks} data={data} store={store} now={now} />
+      <AddInput
+        placeholder="＋ やることを足す"
+        label={`${HORIZON_NAME[h]}のやることを足す`}
+        priority={priority}
+        onPriority={setPriority}
+        onAdd={(title) => void store.apply({ tasks: [newTask(data, { title, horizon: h, priority }, now)] })}
+      />
+    </DropZone>
+  )
 
   return (
     <section
@@ -385,19 +459,34 @@ function Column({
           </h2>
           {wide ? <Minimize2 className="pl-wide-mark" aria-hidden="true" /> : <Maximize2 className="pl-wide-mark" aria-hidden="true" />}
         </button>
-        {/* 習慣を、プロジェクトに関係なく作業順に並べる（押すと、プロジェクトごとのまとまりに戻る）。この端末だけに覚えておく */}
-        {canFlat && (
-          <button
-            type="button"
-            className={`pl-flat-toggle${flat ? ' pl-flat-on' : ''}`}
-            aria-pressed={flat}
-            aria-label={`${HORIZON_NAME[h]}の習慣を、作業順に並べる`}
-            title={flat ? 'プロジェクトごとにまとめて出す' : 'プロジェクトに関係なく、作業順に並べる（ドラッグで並べ替え）'}
-            onClick={onToggleFlat}
-          >
-            <ListOrdered aria-hidden="true" />
-          </button>
-        )}
+        <span className="pl-column-tools">
+          {/* 習慣を、プロジェクトに関係なく作業順に並べる（押すと、プロジェクトごとのまとまりに戻る）。この端末だけに覚えておく */}
+          {canFlat && (
+            <button
+              type="button"
+              className={`pl-flat-toggle${flat ? ' pl-flat-on' : ''}`}
+              aria-pressed={flat}
+              aria-label={`${HORIZON_NAME[h]}の習慣を、作業順に並べる`}
+              title={flat ? 'プロジェクトごとにまとめて出す' : 'プロジェクトに関係なく、作業順に並べる（ドラッグで並べ替え）'}
+              onClick={onToggleFlat}
+            >
+              <ListOrdered aria-hidden="true" />
+            </button>
+          )}
+          {/* 習慣とやることの上下を入れ替える（見せ方だけ。データは変わらない）。すべての列と、プロジェクトの画面も一緒に入れ替わる。この端末だけに覚えておく */}
+          {onToggleTasksFirst && (
+            <button
+              type="button"
+              className={`pl-flat-toggle${tasksFirst ? ' pl-flat-on' : ''}`}
+              aria-pressed={tasksFirst}
+              aria-label="習慣とやることの上下を入れ替える"
+              title={tasksFirst ? '習慣を上に戻す（すべての列・プロジェクトの画面）' : 'やることを上に出す（すべての列・プロジェクトの画面で、上下を入れ替える）'}
+              onClick={onToggleTasksFirst}
+            >
+              <ArrowDownUp aria-hidden="true" />
+            </button>
+          )}
+        </span>
         {own.length > 0 && (
           <span className={`pl-header-count${doneHabits === own.length ? ' pl-count-full' : ''}`} title="済んだ習慣">
             {doneHabits}/{own.length}
@@ -406,63 +495,8 @@ function Column({
         <span className="pl-column-period">{periodLabel(h, now)}</span>
       </header>
 
-      {col.habitPeriod && (
-        <DropZone list={habitKey(col.habitPeriod)} column={h} main className="pl-block">
-          <h3 className="pl-block-title">
-            習慣
-            {own.length > 0 && (
-              <span className={`pl-count${doneHabits === own.length ? ' pl-count-full' : ''}`} data-testid={`habits-${h}`}>
-                {doneHabits}/{own.length}
-              </span>
-            )}
-          </h3>
-          {/* 落としたときの動き（並べ替え・プロジェクトへ移す・ほかの期間へ移す）は、Board の dropHabitRow */}
-          <SortableContext id={habitKey(col.habitPeriod)} items={ownHabitIds} strategy={verticalListSortingStrategy}>
-            <ul className="pl-list">
-              {single.map((v) => (
-                <HabitRow key={v.habit.id} view={v} data={data} store={store} now={now} column={h} />
-              ))}
-              {groups.map((g) => (
-                <HabitGroupRow
-                  key={g.project.id}
-                  group={g}
-                  list={habitKey(col.habitPeriod!)}
-                  column={h}
-                  open={openGroups.has(groupKey(h, g.project.id))}
-                  onToggle={() => toggleGroup(groupKey(h, g.project.id))}
-                  data={data}
-                  store={store}
-                  now={now}
-                />
-              ))}
-            </ul>
-          </SortableContext>
-          <AddInput
-            placeholder="＋ 習慣を足す"
-            label={`${HORIZON_NAME[h]}の習慣を足す`}
-            onAdd={(title) => void store.apply({ habits: [newHabit(data, { title, period: col.habitPeriod! }, now)] })}
-          />
-          {/* 終えた習慣（卒業・お休み）は、一番下にたたんでおく */}
-          <EndedHabits habits={col.ended} data={data} store={store} now={now} />
-        </DropZone>
-      )}
-
-      <DropZone list={taskKey(h)} column={h} main className="pl-block">
-        <h3 className="pl-block-title">
-          やること
-          {openTasks > 0 && <span className="pl-count">{openTasks}</span>}
-        </h3>
-        {/* 「その日」が来た、ほかの期間のルーチン（毎週・毎月・毎年の回 など）。その日にやることとして、やることの上に出す（並べ替えはしない） */}
-        <SlotHabits views={slot} column={h} data={data} store={store} now={now} />
-        <TaskGroups list={h} views={col.tasks} data={data} store={store} now={now} />
-        <AddInput
-          placeholder="＋ やることを足す"
-          label={`${HORIZON_NAME[h]}のやることを足す`}
-          priority={priority}
-          onPriority={setPriority}
-          onAdd={(title) => void store.apply({ tasks: [newTask(data, { title, horizon: h, priority }, now)] })}
-        />
-      </DropZone>
+      {/* 習慣の欄とやることの欄（上下を入れ替えているときは、やることが上） */}
+      {tasksFirst ? [tasksBlock, habitsBlock] : [habitsBlock, tasksBlock]}
 
       {h === 'today' && (
         <DropZone list={taskKey('tomorrow')} column={h} className="pl-block pl-tomorrow">
