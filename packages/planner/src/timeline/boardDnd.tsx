@@ -14,7 +14,7 @@ import {
   type Over,
 } from '@dnd-kit/core'
 import { sortableKeyboardCoordinates } from '@dnd-kit/sortable'
-import { createContext, useContext, useState, type ReactNode } from 'react'
+import { createContext, useContext, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { BoardHorizon, Priority } from '../core'
 import { DropHintContext, useLampSensors, type DropHint } from '../ui/dnd'
 
@@ -23,7 +23,8 @@ import { DropHintContext, useLampSensors, type DropHint } from '../ui/dnd'
  *
  * - 欄（ListKey）: やることは 'tasks:today'・'tasks:tomorrow'・'tasks:week' …、習慣は 'habits:day'・'habits:week' …
  *   行は、その欄の SortableContext（id が欄の名前）の中に置く
- * - やることは、やることの欄へだけ。習慣は、習慣の欄へだけ落とせる
+ * - やることは、やることの欄へだけ。習慣は、習慣の欄へ（ほかの期間の習慣になる）と、
+ *   落とせると決めたやることの欄へ（今回だけ、やることにする。0.21.0）
  * - つかんだ欄の中では、今までどおり（近い行と入れ替わる。行がよけて場所を空ける）
  * - ほかの欄では、指の下のもの（まとまりの見出し → 行 → 欄の空いたところ）へ落とす。
  *   行に重ねると、その行が下へよけて、入る場所を空けて見せる（DropHintContext）。
@@ -99,48 +100,58 @@ function rowHit(hit: Collision, after: boolean): Collision {
  *   つかんだ行と同じ列なら、今までどおり、つかんだ欄の中で並べ替え
  * - キーボード: つかんだ欄の中の、近い行・帯・見出し
  */
-export const boardCollisions: CollisionDetection = (args) => {
-  const from = listOf(args.active)
-  if (!from) return closestCenter(args)
-  // 習慣は習慣の欄へ、やること（と、やることの欄の上に出しているルーチン slot:…）は、やることの欄へ
-  const kind = from.startsWith('habits:') ? 'habits:' : 'tasks:'
-  const mine = args.droppableContainers.filter((c) => listOf(c)?.startsWith(kind))
-  const pick = (role: Role, list?: ListKey): DroppableContainer[] => mine.filter((c) => roleOf(c) === role && (!list || listOf(c) === list))
-  const zones = pick('zone')
-  const own = (): Collision[] => {
-    const near = closestCenter({ ...args, droppableContainers: mine.filter((c) => listOf(c) === from && roleOf(c) !== 'zone') })
-    return near.slice(0, 1)
-  }
-  const point = args.pointerCoordinates
-  if (!point) return own()
-  const under = (list: DroppableContainer[]): Collision | undefined => pointerWithin({ ...args, droppableContainers: list })[0]
-  let zone = zones.find((z) => z.id === under(zones)?.id)
-  if (!zone) {
-    const column = zones.find((z) => {
-      const rect = args.droppableRects.get(z.id)
-      return z.data.current?.main && rect && point.x >= rect.left && point.x <= rect.right
+export function boardCollisions(targets: () => ReadonlySet<ListKey> = () => new Set()): CollisionDetection {
+  return (args) => {
+    const from = listOf(args.active)
+    if (!from) return closestCenter(args)
+    // 習慣は習慣の欄へ、やること（と、やることの欄の上に出しているルーチン slot:…）は、やることの欄へ。
+    // 習慣は、落とせるやることの欄（今回だけ、やることにする）へも
+    const kind = from.startsWith('habits:') ? 'habits:' : 'tasks:'
+    const extra = kind === 'habits:' ? targets() : new Set<ListKey>()
+    const mine = args.droppableContainers.filter((c) => {
+      const list = listOf(c)
+      return !!list && (list.startsWith(kind) || extra.has(list))
     })
-    if (!column) return []
-    const home = zones.find((z) => listOf(z) === from)
-    if (home && home.data.current?.column === column.data.current?.column) return own()
-    zone = column
-    if (listOf(zone) !== from) return [{ id: zone.id }]
+    const pick = (role: Role, list?: ListKey): DroppableContainer[] => mine.filter((c) => roleOf(c) === role && (!list || listOf(c) === list))
+    const zones = pick('zone')
+    const own = (): Collision[] => {
+      const near = closestCenter({ ...args, droppableContainers: mine.filter((c) => listOf(c) === from && roleOf(c) !== 'zone') })
+      return near.slice(0, 1)
+    }
+    const point = args.pointerCoordinates
+    if (!point) return own()
+    const under = (list: DroppableContainer[]): Collision | undefined => pointerWithin({ ...args, droppableContainers: list })[0]
+    let zone = zones.find((z) => z.id === under(zones)?.id)
+    if (!zone) {
+      // 欄の外（列の見出しなど）では、つかんだものと同じ種類の欄へ（習慣なら、その列の習慣の欄）
+      const column = zones
+        .filter((z) => listOf(z)?.startsWith(kind))
+        .find((z) => {
+          const rect = args.droppableRects.get(z.id)
+          return z.data.current?.main && rect && point.x >= rect.left && point.x <= rect.right
+        })
+      if (!column) return []
+      const home = zones.find((z) => listOf(z) === from)
+      if (home && home.data.current?.column === column.data.current?.column) return own()
+      zone = column
+      if (listOf(zone) !== from) return [{ id: zone.id }]
+    }
+    const list = listOf(zone)!
+    if (list === from) {
+      const near = own()
+      return near.length ? near : [{ id: zone.id }]
+    }
+    const hit = under(pick('priority', list)) ?? under(pick('group', list))
+    if (hit) return [hit]
+    const row = under(pick('row', list))
+    if (!row) return [{ id: zone.id }]
+    // 行に重ねたら、その行の場所へ入る（その行は下へよける）。並びの最後の行だけは、下半分に重ねると、その下へ入る
+    const rect = args.droppableRects.get(row.id)
+    const node = pick('row', list).find((c) => c.id === row.id)?.node.current
+    const next = node?.nextElementSibling
+    const last = !next || !next.matches('li.pl-task, li.pl-habit')
+    return [rowHit(row, last && !!rect && point.y > rect.top + rect.height / 2)]
   }
-  const list = listOf(zone)!
-  if (list === from) {
-    const near = own()
-    return near.length ? near : [{ id: zone.id }]
-  }
-  const hit = under(pick('priority', list)) ?? under(pick('group', list))
-  if (hit) return [hit]
-  const row = under(pick('row', list))
-  if (!row) return [{ id: zone.id }]
-  // 行に重ねたら、その行の場所へ入る（その行は下へよける）。並びの最後の行だけは、下半分に重ねると、その下へ入る
-  const rect = args.droppableRects.get(row.id)
-  const node = pick('row', list).find((c) => c.id === row.id)?.node.current
-  const next = node?.nextElementSibling
-  const last = !next || !next.matches('li.pl-task, li.pl-habit')
-  return [rowHit(row, last && !!rect && point.y > rect.top + rect.height / 2)]
 }
 
 /**
@@ -193,6 +204,9 @@ export function BoardDnd({
 }) {
   const sensors = useLampSensors(ownListCoordinates)
   const [drag, setDrag] = useState<BoardDrag | null>(null)
+  // いまつかんでいる行を落とせる欄（当たりの決め方が読む。つかんだときに決める）
+  const targetsRef = useRef<ReadonlySet<ListKey>>(new Set())
+  const collisions = useMemo(() => boardCollisions(() => targetsRef.current), [])
   const [hint, setHint] = useState<DropHint | null>(null)
 
   const start = ({ active, activatorEvent }: DragStartEvent) => {
@@ -202,7 +216,9 @@ export function BoardDnd({
     const id = String(active.id)
     const row = activatorEvent.target instanceof Element ? activatorEvent.target.closest('li') : null
     const height = row?.getBoundingClientRect().height
-    setDrag({ kind, id, from, over: null, targets: new Set(targetsOf(kind, id, from)), ...(height ? { height } : {}) })
+    const targets = new Set(targetsOf(kind, id, from))
+    targetsRef.current = targets
+    setDrag({ kind, id, from, over: null, targets, ...(height ? { height } : {}) })
     onStart?.()
   }
   const move = ({ over, collisions }: DragMoveEvent) => {
@@ -218,6 +234,7 @@ export function BoardDnd({
   const stop = () => {
     setDrag(null)
     setHint(null)
+    targetsRef.current = new Set()
   }
   const end = ({ over, collisions }: DragEndEvent) => {
     const now = drag
@@ -229,7 +246,7 @@ export function BoardDnd({
   }
 
   return (
-    <DndContext sensors={sensors} collisionDetection={boardCollisions} onDragStart={start} onDragMove={move} onDragCancel={stop} onDragEnd={end}>
+    <DndContext sensors={sensors} collisionDetection={collisions} onDragStart={start} onDragMove={move} onDragCancel={stop} onDragEnd={end}>
       <BoardDragContext.Provider value={drag}>
         <DropHintContext.Provider value={hint}>{children}</DropHintContext.Provider>
       </BoardDragContext.Provider>
@@ -262,8 +279,15 @@ export function DropZone({
   const { setNodeRef } = useDroppable({ id: `zone:${list}`, data: { role: 'zone', list, column, main } })
   const ok = !!drag && drag.from !== list && drag.targets.has(list)
   const over = ok && drag.over === list
+  // 習慣をやることの欄へ: 今回だけ、やることにする（習慣の期間は変わらない）。まちがえないように、欄に書いて見せる
+  const once = ok && drag.kind === 'habit' && list.startsWith('tasks:')
   return (
-    <div ref={setNodeRef} className={`${className}${ok ? ' pl-drop-ok' : ''}${over ? ' pl-drop-over' : ''}`} data-drop-list={list}>
+    <div
+      ref={setNodeRef}
+      className={`${className}${ok ? ' pl-drop-ok' : ''}${over ? ' pl-drop-over' : ''}${once ? ' pl-drop-once' : ''}`}
+      data-drop-list={list}
+      {...(once ? { 'data-drop-label': '今回だけ、やることにする' } : {})}
+    >
       {children}
     </div>
   )

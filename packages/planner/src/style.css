@@ -2540,3 +2540,43 @@
 .planner .pl-column-tools .pl-flat-toggle {
   margin: 0;
 }
+/* ルーチンの … の「今回だけ、やることにする」（今週やる [A][B][C][D] …） */
+.planner .pl-menu-place {
+  padding: 2px 4px 6px;
+  border-bottom: 1px solid var(--pl-border);
+  margin-bottom: 2px;
+}
+.planner .pl-menu-place-title {
+  padding: 4px 6px 2px;
+  color: var(--pl-muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+.planner .pl-menu-place-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.planner .pl-menu-place-name {
+  flex: 1;
+  min-width: 7em;
+  text-align: left;
+}
+/* 習慣を、やることの欄へドラッグしている間: 欄に「今回だけ、やることにする」と書いて見せる（習慣の欄へ落とすのとは違う） */
+.planner .pl-drop-once {
+  position: relative;
+}
+.planner .pl-drop-once::before {
+  content: attr(data-drop-label);
+  position: absolute;
+  top: -9px;
+  right: 8px;
+  z-index: 2;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--pl-accent);
+  color: var(--pl-accent-text);
+  font-size: 11px;
+  font-weight: 600;
+  pointer-events: none;
+}

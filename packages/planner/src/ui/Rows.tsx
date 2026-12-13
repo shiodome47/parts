@@ -377,7 +377,7 @@ export function HabitRow({
       <Menu
         label={`「${habit.title}」の操作`}
         // やることの欄の上に出しているもの: 優先度を選ぶと、その欄のやることになる（A1・B2 … と並ぶ。ドラッグで並べ替えられる）
-        header={
+        header={(close) =>
           slot && !checked ? (
             <div className="pl-menu-priorities" role="group" aria-label="優先度を決めて、やることにする">
               {PRIORITIES.map((p) => (
@@ -393,11 +393,44 @@ export function HabitRow({
                 </button>
               ))}
             </div>
+          ) : targets.length > 0 && !checked ? (
+            // 今回だけ、やることにする（今週やる など）。名前を押すと C、A〜D を押すと、その優先度のやることになる（ルーチンはそのまま）
+            <div className="pl-menu-place" role="group" aria-label="今回だけ、やることにする">
+              <div className="pl-menu-place-title">今回だけ、やることにする</div>
+              {targets.map((t) => (
+                <div key={t} className="pl-menu-place-row">
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="pl-menu-item pl-menu-place-name"
+                    onClick={() => {
+                      close()
+                      apply(placeHabitDown(data, habit, t, now))
+                    }}
+                  >
+                    {PLACE_LABEL[t]}
+                  </button>
+                  {PRIORITIES.map((p) => (
+                    <button
+                      key={p}
+                      type="button"
+                      className={`pl-pchip pl-p-${p}`}
+                      aria-label={`${PLACE_LABEL[t]}（${PRIORITY_NAME[p]}）`}
+                      title={`${PLACE_LABEL[t]}（${PRIORITY_NAME[p]}のやることにする）`}
+                      onClick={() => {
+                        close()
+                        apply(placeHabitAt(data, habit, t, { priority: p }, now))
+                      }}
+                    >
+                      {p}
+                    </button>
+                  ))}
+                </div>
+              ))}
+            </div>
           ) : undefined
         }
         items={[
-          ...targets.map((t) => ({ label: PLACE_LABEL[t], onSelect: () => apply(placeHabitDown(data, habit, t, now)), disabled: checked })),
-          ...(targets.length ? ['separator' as const] : []),
           { label: '名前を変える', onSelect: () => setRenaming(true) },
           { label: habit.note ? 'メモを見る' : 'メモを書く', onSelect: () => setNoteOpen(true) },
           // 間隔のあるもの（◯日ごと など）は、前にやった日から数えるので、曜日・毎月の日は決めない
