@@ -35,6 +35,7 @@ import type { HabitView } from '../core'
 import { JumpBar, scrollToElement } from '../ui/JumpBar'
 import { EndedHabits } from '../ui/EndedHabits'
 import { useNotice } from '../ui/notice'
+import { useTasksFirst } from '../ui/tasksFirst'
 
 /** 広げている列（この端末だけに覚えておく） */
 const WIDE_KEY = 'planner:wideColumn'
@@ -43,8 +44,6 @@ const GROUPS_KEY = 'planner:openHabitGroups'
 
 /** 習慣を、プロジェクトでまとめずに作業順に並べている列（「today」などの一覧。この端末だけに覚えておく） */
 const FLAT_KEY = 'planner:flatHabitColumns'
-/** 習慣とやることの上下を入れ替えて、やることを上に出している列（「today」などの一覧。この端末だけに覚えておく。見せ方だけ） */
-const TASKS_FIRST_KEY = 'planner:tasksFirstColumns'
 
 function readKeySet(storeKey: string): Set<string> {
   try {
@@ -72,8 +71,6 @@ function useKeySet(storeKey: string): [Set<string>, (key: string) => void] {
 const useOpenGroups = () => useKeySet(GROUPS_KEY)
 /** 作業順に並べている列と、切り替え */
 const useFlatColumns = () => useKeySet(FLAT_KEY)
-/** やることを上に出している列と、切り替え */
-const useTasksFirstColumns = () => useKeySet(TASKS_FIRST_KEY)
 
 /** 欄の名前（ドラッグの落とし先）。やること: tasks:today・tasks:tomorrow …／習慣: habits:day・habits:week … */
 const taskKey = (list: PlaceTarget): ListKey => `tasks:${list}`
@@ -117,7 +114,8 @@ export function Board({ data, store, now }: { data: PlannerData; store: PlannerS
   const boardRef = useRef<HTMLDivElement>(null)
   const [openGroups, toggleGroup] = useOpenGroups()
   const [flatColumns, toggleFlat] = useFlatColumns()
-  const [tasksFirstColumns, toggleTasksFirst] = useTasksFirstColumns()
+  // やることを、習慣より上に出す（すべての列と、プロジェクトの画面で 1 つの設定。見せ方だけ）
+  const [tasksFirst, toggleTasksFirst] = useTasksFirst()
   // ドラッグで落とせなかったときの、わけ（下に、しばらく出す）
   const notify = useNotice()
 
@@ -298,8 +296,9 @@ export function Board({ data, store, now }: { data: PlannerData; store: PlannerS
             toggleGroup={toggleGroup}
             flat={flatColumns.has(col.horizon)}
             onToggleFlat={() => toggleFlat(col.horizon)}
-            tasksFirst={tasksFirstColumns.has(col.horizon)}
-            onToggleTasksFirst={() => toggleTasksFirst(col.horizon)}
+            tasksFirst={tasksFirst}
+            // 切り替えは、いちばん左の列（今日）の見出しの横に 1 つだけ出す（押すと、すべての列が入れ替わる）
+            onToggleTasksFirst={col === columns[0] ? toggleTasksFirst : undefined}
             wide={wide === col.horizon}
             onToggleWide={() => {
               const next = wide === col.horizon ? null : col.horizon
@@ -356,9 +355,10 @@ function Column({
   /** 習慣を、プロジェクトでまとめずに作業順に並べる */
   flat: boolean
   onToggleFlat: () => void
-  /** 習慣とやることの上下を入れ替えて、やることを上に出す（見せ方だけ） */
+  /** 習慣とやることの上下を入れ替えて、やることを上に出す（見せ方だけ。すべての列で同じ） */
   tasksFirst: boolean
-  onToggleTasksFirst: () => void
+  /** 上下を入れ替える切り替え（この列に切り替えを出すときだけ） */
+  onToggleTasksFirst?: () => void
   wide: boolean
   onToggleWide: () => void
 }) {
@@ -374,8 +374,6 @@ function Column({
   // 切り替えは、まとまりができるとき（同じプロジェクトの習慣が 2 つ以上あるとき）だけ出す。作業順にしている間は、戻せるように出す
   const canFlat = !!col.habitPeriod && (flat || groupHabits(own, data).groups.length > 0)
   const openTasks = col.tasks.filter((x) => !x.done && !x.faded).length + slot.filter((x) => !x.checked).length
-  // 上下の入れ替えは、習慣の欄のある列で、習慣があるときだけ出す（入れ替えている間は、戻せるように出す）
-  const canSwap = !!col.habitPeriod && (tasksFirst || own.length > 0)
 
   // 習慣の欄（この列の期間の習慣）
   const habitsBlock = col.habitPeriod && (
@@ -475,14 +473,14 @@ function Column({
               <ListOrdered aria-hidden="true" />
             </button>
           )}
-          {/* 習慣とやることの上下を入れ替える（見せ方だけ。データは変わらない）。この端末だけに覚えておく */}
-          {canSwap && (
+          {/* 習慣とやることの上下を入れ替える（見せ方だけ。データは変わらない）。すべての列と、プロジェクトの画面も一緒に入れ替わる。この端末だけに覚えておく */}
+          {onToggleTasksFirst && (
             <button
               type="button"
               className={`pl-flat-toggle${tasksFirst ? ' pl-flat-on' : ''}`}
               aria-pressed={tasksFirst}
-              aria-label={`${HORIZON_NAME[h]}の、習慣とやることの上下を入れ替える`}
-              title={tasksFirst ? '習慣を上に戻す' : 'やることを上に出す（習慣とやることの上下を入れ替える）'}
+              aria-label="習慣とやることの上下を入れ替える"
+              title={tasksFirst ? '習慣を上に戻す（すべての列・プロジェクトの画面）' : 'やることを上に出す（すべての列・プロジェクトの画面で、上下を入れ替える）'}
               onClick={onToggleTasksFirst}
             >
               <ArrowDownUp aria-hidden="true" />

@@ -1,4 +1,4 @@
-import { Check, ChevronRight, ChevronsDownUp, ChevronsUpDown, GripVertical, Plus, Sun, X } from 'lucide-react'
+import { ArrowDownUp, Check, ChevronRight, ChevronsDownUp, ChevronsUpDown, GripVertical, Plus, Sun, X } from 'lucide-react'
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { useLampSensors, useSortableRow } from '../ui/dnd'
 import { projectsCoordinates, useProjectDropZone, useProjectsDnd } from './projectsDnd'
@@ -44,6 +44,7 @@ import { parseRepeat, REPEAT_CUSTOM, REPEAT_VALUES, repeatValue, repeatValueName
 import { levelClass, TierLine, useTiersMenu } from '../ui/Tiers'
 import { RepsControl, useRepsMenu } from '../ui/Reps'
 import { useGoalProjectMenu, useProjectMenu } from '../ui/ProjectPick'
+import { useTasksFirst } from '../ui/tasksFirst'
 
 const PERIODS: Period[] = ['day', 'week', 'month', 'year']
 
@@ -141,6 +142,8 @@ export function ProjectsPage({ data, store, now }: { data: PlannerData; store: P
       return !on
     })
   }
+  // ルーチン目標と期日目標の上下を入れ替える（時間軸の、習慣とやることと 1 つの設定。見せ方だけ）
+  const [tasksFirst, toggleTasksFirst] = useTasksFirst()
   // ルーチン目標をたたむ・開く（プロジェクトごと。消したプロジェクトの分は、書くときに捨てる）
   const [fold, setFold] = useState(readRoutineFold)
   const saveFold = (change: (m: FoldMap) => void) => {
@@ -226,6 +229,17 @@ export function ProjectsPage({ data, store, now }: { data: PlannerData; store: P
             {anyOpen ? 'ルーチンをたたむ' : 'ルーチンを開く'}
           </button>
         )}
+        {/* ルーチン目標と期日目標の上下を入れ替える（見せ方だけ）。時間軸の、習慣とやることも一緒に入れ替わる */}
+        <button
+          type="button"
+          className="pl-today-toggle pl-swap-toggle"
+          aria-pressed={tasksFirst}
+          title={tasksFirst ? 'ルーチン目標を上に戻す（時間軸も）' : '期日目標を上に出す（時間軸も、やることが上になる）'}
+          onClick={toggleTasksFirst}
+        >
+          <ArrowDownUp aria-hidden="true" />
+          上下を入れ替える
+        </button>
         {todayOn && <span className="pl-note pl-today-hint">今日の列に出ているものを目立たせています</span>}
       </div>
       {/*
@@ -526,6 +540,8 @@ function ProjectBody({
   }
   // 足すルーチン目標のくり返し（毎日 day … ◯か月ごと month:3 …）
   const [period, setPeriod] = useState('day')
+  // 期日目標を、ルーチン目標より上に出す（時間軸と同じ 1 つの設定。見せ方だけ）
+  const [tasksFirst] = useTasksFirst()
   /** 各行の「メモを開く」「名前を変える」（… のメニューから呼ぶ） */
   const openers: Record<string, { note: () => void; rename: () => void }> = {}
 
@@ -563,130 +579,138 @@ function ProjectBody({
     )
   }
 
-  return (
-    <>
-      {/* 時間軸の列と同じ並び: 上にルーチン目標（習慣）、下に期日目標（やること） */}
-      <div className="pl-block">
-        {/* この見出しは、押すもの（たたむ・開く・足す）なので、すっきり表示でも出す（pl-block-title-fold） */}
-        <h3 className="pl-block-title pl-block-title-fold">
-          {folded && routines.length === 0 ? (
-            // ルーチン目標が無いとき: 足す入口の 1 行（押すと、足す欄が開いて、すぐ書ける）
-            <button
-              type="button"
-              className="pl-block-fold pl-block-fold-add"
-              aria-expanded={false}
-              aria-label={`${project.name}にルーチン目標を足す（足す欄を開く）`}
-              onClick={() => {
-                focusAdd.current = true
-                foldStore.set(project.id, 'open')
-              }}
-            >
-              <Plus className="pl-block-fold-chevron" aria-hidden="true" />
-              ルーチン目標を足す
-            </button>
-          ) : (
-            // 見出しを押すと、たたむ・開く（たたむと、数だけ。期日目標を見わたしやすい）
-            <button
-              type="button"
-              className={`pl-block-fold${folded ? '' : ' pl-block-fold-open'}`}
-              aria-expanded={!folded}
-              aria-label={`${project.name}のルーチン目標（${routines.length} 個）`}
-              title={folded ? 'ルーチン目標を開く' : 'ルーチン目標をたたむ'}
-              onClick={() => foldStore.set(project.id, folded ? 'open' : 'folded')}
-            >
-              <ChevronRight className="pl-block-fold-chevron" aria-hidden="true" />
-              ルーチン目標
-              {folded && <span className="pl-block-fold-count">（{routines.length}）</span>}
-            </button>
-          )}
-          {/* たたんでいても、今日のものが中にあれば知らせる（「今日」を目立たせているとき） */}
-          {folded && todayIn.length > 0 && (
-            <span className={`pl-today-badge${todayLeft === 0 ? ' pl-today-badge-done' : ''}`}>{todayLeft ? `今日 あと ${todayLeft}` : '今日 ✓'}</span>
-          )}
-        </h3>
-        {!folded && (
-          <>
-            {/* 行をつかんで並べ替える（同じくり返しのものどうし。毎日は毎日の中で）。ほかのカードへ落とすと、そのプロジェクトへ移る（projectsDnd） */}
-            <SortableContext id={`routines:${project.id}`} items={routines.map((r) => r.id)} strategy={verticalListSortingStrategy}>
-              <ul className="pl-list">
-                {routines.map((r) => (
-                  <RoutineRow key={r.id} r={r} data={data} apply={apply} now={now} />
-                ))}
-              </ul>
-            </SortableContext>
-            <div className="pl-add-row" ref={addRow}>
-              <AddInput
-                placeholder="＋ ルーチン目標を足す"
-                label={`${project.name}のルーチン目標を足す`}
-                onAdd={(title) => apply({ habits: [newHabit(data, { title, ...parseRepeat(period), projectId: project.id }, now)] })}
-              />
-              <select className="pl-select" value={period} onChange={(e) => setPeriod(e.target.value)} aria-label="足すルーチン目標のくり返し">
-                {REPEAT_VALUES.map((v) => (
-                  <option key={v} value={v}>
-                    {repeatValueName(v)}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <EndedHabits habits={ended} data={data} store={{ apply }} now={now} label="これまでのルーチン目標" />
-          </>
-        )}
-      </div>
-
-      <div className="pl-block">
-        <h3 className="pl-block-title">期日目標</h3>
-        <ul className="pl-list">
-          {/* 日付の無いものは、行をつかんで好きな位置へ（日付のあるものの間にも）。日付のあるものは、日付の遠い順のまま。
-              どちらも、ほかのカードへ落とすと、そのプロジェクトへ移る（projectsDnd） */}
-          <SortableContext id={`goals:${project.id}`} items={goals.map((g) => g.id)} strategy={verticalListSortingStrategy}>
-            {goals.map((g) => (
-              <GoalRow key={g.id} g={g} data={data} apply={apply} now={now} openers={openers} sortable={g.due ? 'fixed' : 'drag'} />
-            ))}
-          </SortableContext>
-        </ul>
-        {/* 足す欄も、上の行と同じ並び: [＋][期日][名前] */}
-        <div className="pl-goal pl-goal-add">
-          {/* 左の ＋ も押せる: 名前を書いてあれば足す。まだなら、名前の欄へ（キーボードでは、欄そのものへ行けるので飛ばす） */}
+  // ルーチン目標の欄
+  const routineBlock = (
+    <div key="routines" className="pl-block">
+      {/* この見出しは、押すもの（たたむ・開く・足す）なので、すっきり表示でも出す（pl-block-title-fold） */}
+      <h3 className="pl-block-title pl-block-title-fold">
+        {folded && routines.length === 0 ? (
+          // ルーチン目標が無いとき: 足す入口の 1 行（押すと、足す欄が開いて、すぐ書ける）
           <button
             type="button"
-            className="pl-goal-add-mark"
-            tabIndex={-1}
-            aria-hidden="true"
-            title="期日目標を足す"
-            onClick={(e) => {
-              const input = e.currentTarget.parentElement?.querySelector<HTMLInputElement>('.pl-add-input')
-              if (!input) return
-              if (input.value.trim()) input.form?.requestSubmit()
-              else input.focus()
+            className="pl-block-fold pl-block-fold-add"
+            aria-expanded={false}
+            aria-label={`${project.name}にルーチン目標を足す（足す欄を開く）`}
+            onClick={() => {
+              focusAdd.current = true
+              foldStore.set(project.id, 'open')
             }}
           >
-            <Plus />
+            <Plus className="pl-block-fold-chevron" aria-hidden="true" />
+            ルーチン目標を足す
           </button>
-          <DueChip due={due || undefined} now={now} done={false} label="足す期日目標の期日" onChange={setDue} />
-          <AddInput
-            placeholder="期日目標を足す"
-            label={`${project.name}の期日目標を足す`}
-            onAdd={(title) => {
-              // 新しいものは、いちばん下の席に（日付のあるものは、日付の順の席へ）
-              const task = newTask(data, { title, horizon: 'pool', priority: 'C', projectId: project.id, due: due || undefined }, now)
-              apply({ tasks: [{ ...task, goalOrder: nextGoalOrder(data, project.id) }] })
-              setDue('')
-            }}
-          />
-        </div>
-        {/* 終えた目標は、一番下にたたんでおく（新しく終えた順。開けば見られ、チェックを外せば上へ戻る） */}
-        {done.length > 0 && (
-          <details className="pl-ended">
-            {/* やめた目標（✕）も、ここにたたむ。あれば見出しを「終えた・やめた目標」に */}
-            <summary className="pl-ended-summary">{done.some((g) => g.canceled) ? '終えた・やめた目標' : '終えた目標'}（{done.length}）</summary>
+        ) : (
+          // 見出しを押すと、たたむ・開く（たたむと、数だけ。期日目標を見わたしやすい）
+          <button
+            type="button"
+            className={`pl-block-fold${folded ? '' : ' pl-block-fold-open'}`}
+            aria-expanded={!folded}
+            aria-label={`${project.name}のルーチン目標（${routines.length} 個）`}
+            title={folded ? 'ルーチン目標を開く' : 'ルーチン目標をたたむ'}
+            onClick={() => foldStore.set(project.id, folded ? 'open' : 'folded')}
+          >
+            <ChevronRight className="pl-block-fold-chevron" aria-hidden="true" />
+            ルーチン目標
+            {folded && <span className="pl-block-fold-count">（{routines.length}）</span>}
+          </button>
+        )}
+        {/* たたんでいても、今日のものが中にあれば知らせる（「今日」を目立たせているとき） */}
+        {folded && todayIn.length > 0 && (
+          <span className={`pl-today-badge${todayLeft === 0 ? ' pl-today-badge-done' : ''}`}>{todayLeft ? `今日 あと ${todayLeft}` : '今日 ✓'}</span>
+        )}
+      </h3>
+      {!folded && (
+        <>
+          {/* 行をつかんで並べ替える（同じくり返しのものどうし。毎日は毎日の中で）。ほかのカードへ落とすと、そのプロジェクトへ移る（projectsDnd） */}
+          <SortableContext id={`routines:${project.id}`} items={routines.map((r) => r.id)} strategy={verticalListSortingStrategy}>
             <ul className="pl-list">
-              {done.map((g) => (
-                <GoalRow key={g.id} g={g} data={data} apply={apply} now={now} openers={openers} />
+              {routines.map((r) => (
+                <RoutineRow key={r.id} r={r} data={data} apply={apply} now={now} />
               ))}
             </ul>
-          </details>
-        )}
+          </SortableContext>
+          <div className="pl-add-row" ref={addRow}>
+            <AddInput
+              placeholder="＋ ルーチン目標を足す"
+              label={`${project.name}のルーチン目標を足す`}
+              onAdd={(title) => apply({ habits: [newHabit(data, { title, ...parseRepeat(period), projectId: project.id }, now)] })}
+            />
+            <select className="pl-select" value={period} onChange={(e) => setPeriod(e.target.value)} aria-label="足すルーチン目標のくり返し">
+              {REPEAT_VALUES.map((v) => (
+                <option key={v} value={v}>
+                  {repeatValueName(v)}
+                </option>
+              ))}
+            </select>
+          </div>
+          <EndedHabits habits={ended} data={data} store={{ apply }} now={now} label="これまでのルーチン目標" />
+        </>
+      )}
+    </div>
+  )
+
+  // 期日目標の欄
+  const goalBlock = (
+    <div key="goals" className="pl-block">
+      <h3 className="pl-block-title">期日目標</h3>
+      <ul className="pl-list">
+        {/* 日付の無いものは、行をつかんで好きな位置へ（日付のあるものの間にも）。日付のあるものは、日付の遠い順のまま。
+            どちらも、ほかのカードへ落とすと、そのプロジェクトへ移る（projectsDnd） */}
+        <SortableContext id={`goals:${project.id}`} items={goals.map((g) => g.id)} strategy={verticalListSortingStrategy}>
+          {goals.map((g) => (
+            <GoalRow key={g.id} g={g} data={data} apply={apply} now={now} openers={openers} sortable={g.due ? 'fixed' : 'drag'} />
+          ))}
+        </SortableContext>
+      </ul>
+      {/* 足す欄も、上の行と同じ並び: [＋][期日][名前] */}
+      <div className="pl-goal pl-goal-add">
+        {/* 左の ＋ も押せる: 名前を書いてあれば足す。まだなら、名前の欄へ（キーボードでは、欄そのものへ行けるので飛ばす） */}
+        <button
+          type="button"
+          className="pl-goal-add-mark"
+          tabIndex={-1}
+          aria-hidden="true"
+          title="期日目標を足す"
+          onClick={(e) => {
+            const input = e.currentTarget.parentElement?.querySelector<HTMLInputElement>('.pl-add-input')
+            if (!input) return
+            if (input.value.trim()) input.form?.requestSubmit()
+            else input.focus()
+          }}
+        >
+          <Plus />
+        </button>
+        <DueChip due={due || undefined} now={now} done={false} label="足す期日目標の期日" onChange={setDue} />
+        <AddInput
+          placeholder="期日目標を足す"
+          label={`${project.name}の期日目標を足す`}
+          onAdd={(title) => {
+            // 新しいものは、いちばん下の席に（日付のあるものは、日付の順の席へ）
+            const task = newTask(data, { title, horizon: 'pool', priority: 'C', projectId: project.id, due: due || undefined }, now)
+            apply({ tasks: [{ ...task, goalOrder: nextGoalOrder(data, project.id) }] })
+            setDue('')
+          }}
+        />
       </div>
+      {/* 終えた目標は、一番下にたたんでおく（新しく終えた順。開けば見られ、チェックを外せば上へ戻る） */}
+      {done.length > 0 && (
+        <details className="pl-ended">
+          {/* やめた目標（✕）も、ここにたたむ。あれば見出しを「終えた・やめた目標」に */}
+          <summary className="pl-ended-summary">{done.some((g) => g.canceled) ? '終えた・やめた目標' : '終えた目標'}（{done.length}）</summary>
+          <ul className="pl-list">
+            {done.map((g) => (
+              <GoalRow key={g.id} g={g} data={data} apply={apply} now={now} openers={openers} />
+            ))}
+          </ul>
+        </details>
+      )}
+    </div>
+  )
+
+  return (
+    <>
+      {/* ふつうは時間軸の列と同じ並び: 上にルーチン目標（習慣）、下に期日目標（やること）。上下を入れ替えているときは、期日目標が上 */}
+      {tasksFirst ? [goalBlock, routineBlock] : [routineBlock, goalBlock]}
     </>
   )
 }
