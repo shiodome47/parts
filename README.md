@@ -5,6 +5,7 @@ shiodome47 のアプリで使い回す、共通部品の置き場です。部品
 | 部品 | 中身 |
 |---|---|
 | [`@shiodome47/planner`](packages/planner) | 時間軸とプロジェクト。土台（`/core`：データの形と決まりごと）と、画面（`/timeline`・`/projects`） |
+| [`@shiodome47/koma`](packages/koma) | 期限までのコマ配分、入れ替え・追加・繰り越し、予定と実績のカレンダー。計算だけでも、React の画面付きでも利用可能 |
 | [`@shiodome47/vision-board`](packages/vision-board) | 宝地図（ビジョンボード）。画像と言葉を貼り、拡大して見たいところを覚える |
 
 カードを並べる棚と `<CardBoard>` は、別のパッケージ [linkshelf](https://github.com/shiodome47/linkshelf) にあります。
@@ -30,7 +31,7 @@ npm run build
 npm publish -w @shiodome47/planner
 ```
 
-（宝地図なら `npm publish -w @shiodome47/vision-board`）
+（コマ管理なら `npm publish -w @shiodome47/koma --access public`、宝地図なら `npm publish -w @shiodome47/vision-board`）
 
 ## License
 
