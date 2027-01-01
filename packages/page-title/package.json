@@ -1,0 +1,63 @@
+{
+  "name": "@shiodome47/page-title",
+  "version": "0.1.0",
+  "description": "貼り付けた URL のページ名（タイトル）を、サーバーで安全に取る。YouTube は oEmbed。Cloudflare Workers・Vercel（Node）・ブラウザの窓口",
+  "keywords": [
+    "title",
+    "link-preview",
+    "oembed",
+    "youtube",
+    "ssrf",
+    "cloudflare-workers",
+    "vercel"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/shiodome47/parts.git",
+    "directory": "packages/page-title"
+  },
+  "bugs": {
+    "url": "https://github.com/shiodome47/parts/issues"
+  },
+  "type": "module",
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./client": {
+      "types": "./dist/client.d.ts",
+      "import": "./dist/client.js"
+    },
+    "./node": {
+      "types": "./dist/node.d.ts",
+      "import": "./dist/node.js"
+    }
+  },
+  "sideEffects": false,
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "vite build && tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "prepublishOnly": "npm run typecheck && npm test",
+    "prepack": "npm run build"
+  },
+  "peerDependencies": {
+    "undici": ">=6.0.0"
+  },
+  "peerDependenciesMeta": {
+    "undici": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "undici": "^7.30.2"
+  }
+}
