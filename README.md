@@ -7,6 +7,7 @@ shiodome47 のアプリで使い回す、共通部品の置き場です。部品
 | [`@shiodome47/planner`](packages/planner) | 時間軸とプロジェクト。土台（`/core`：データの形と決まりごと）と、画面（`/timeline`・`/projects`） |
 | [`@shiodome47/koma`](packages/koma) | 期限までのコマ配分、入れ替え・追加・繰り越し、予定と実績のカレンダー。計算だけでも、React の画面付きでも利用可能 |
 | [`@shiodome47/vision-board`](packages/vision-board) | 宝地図（ビジョンボード）。画像と言葉を貼り、拡大して見たいところを覚える |
+| [`@shiodome47/page-title`](packages/page-title) | 貼り付けた URL のページ名（タイトル）を、サーバーで安全に取る（YouTube は oEmbed）。Cloudflare Workers・Vercel（Node）・ブラウザの窓口 |
 
 カードを並べる棚と `<CardBoard>` は、別のパッケージ [linkshelf](https://github.com/shiodome47/linkshelf) にあります。
 
@@ -31,7 +32,7 @@ npm run build
 npm publish -w @shiodome47/planner
 ```
 
-（コマ管理なら `npm publish -w @shiodome47/koma --access public`、宝地図なら `npm publish -w @shiodome47/vision-board`）
+（コマ管理なら `npm publish -w @shiodome47/koma --access public`、宝地図なら `npm publish -w @shiodome47/vision-board`、ページ名なら `npm publish -w @shiodome47/page-title`）
 
 ## License
 
