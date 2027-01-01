@@ -1,5 +1,6 @@
 /** ISO calendar date (YYYY-MM-DD), independent of the runtime time zone. */
 export type Day = string
+export type WeekStart = 'monday' | 'sunday' | 'plan'
 export type Step = readonly [count: number, title: string, detail?: string]
 export type Subject = {
   id: string
@@ -8,6 +9,8 @@ export type Subject = {
   steps?: readonly Step[]
 } & ({ total: number; weeks?: never } | { weeks: readonly number[]; total?: never })
 export interface Config {
+  /** Reporting week. Defaults to Monday. Input quotas remain anchored to start. */
+  weekStart?: WeekStart
   start: Day
   /** Last available day, including any reserve days. */
   end: Day
@@ -39,11 +42,13 @@ export type Edit = { id: string; day: Day } & (
   { subject: string; slot?: never } | { slot: string; subject?: never }
 )
 export interface State {
+  weekStart?: WeekStart
   entries: readonly Entry[]
   swaps?: readonly Swap[]
   edits?: readonly Edit[]
 }
 export type Action =
+  | { type: 'weekStart'; value: WeekStart }
   | { type: 'check'; key: string; at?: number }
   | { type: 'undo'; id: string }
   | { type: 'memo'; id: string; memo: string }
@@ -84,6 +89,8 @@ export interface Slot {
   changed?: boolean
 }
 export interface Plan {
+  weekStart: WeekStart
+  periods: readonly Period[]
   today: Day
   day: number
   week: number
@@ -133,7 +140,9 @@ export interface Koma {
   readonly end: Day
   readonly goal: number
   readonly minutes?: number
+  /** Default periods. Use plan(state, today).periods for a saved preference. */
   readonly periods: readonly Period[]
+  readonly weekStart: WeekStart
   plan(state: State, today: Day): Plan
   forecast(state: State, today: Day): Forecast
   /** Invalid or obsolete actions leave the same state object unchanged. */

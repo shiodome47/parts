@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { dateNumber, iso } from './config.js'
-import { extraCapacity, swapChoices } from './core.js'
+import { extraCapacity, swapChoices, firstWeekday, isWeekStart } from './core.js'
 import type { Action, Day, Koma, Plan, Slot, State } from './types.js'
 export * from './core.js'
 
@@ -307,7 +307,7 @@ export function KomaTable({ planner, state, today }: KomaViewProps) {
             <tr>
               <th scope="col">項目</th>
               <th scope="col">完了 / 全体</th>
-              {planner.periods.map((w, i) => (
+              {p.periods.map((w, i) => (
                 <th scope="col" key={w.start} data-now={p.week === i}>
                   {short(w.start)}〜<br />
                   {short(w.end)}
@@ -346,8 +346,9 @@ export function KomaCalendar({ planner, state, today }: KomaViewProps) {
   const selected = clamp(date ?? today, planner)
   const month = selected.slice(0, 7)
   const first = dateNumber(month + '-01')
-  // January 1, 1970 was a Thursday. Start the grid on Monday.
-  const start = first - ((((first + 3) % 7) + 7) % 7)
+  const weekday = firstWeekday(planner.start, state.weekStart ?? planner.weekStart)
+  const labels = '日月火水木金土'.repeat(2).slice(weekday, weekday + 7)
+  const start = first - ((((first + 4 - weekday) % 7) + 7) % 7)
   const last = Array.from({ length: 31 }, (_, i) => iso(first + i))
     .filter((d) => d.startsWith(month))
     .at(-1)!
@@ -387,7 +388,7 @@ export function KomaCalendar({ planner, state, today }: KomaViewProps) {
         </button>
       </div>
       <div className="km-calendar">
-        {Array.from('月火水木金土日', (v) => (
+        {Array.from(labels, (v) => (
           <small key={v}>{v}</small>
         ))}
         {days.map((d) => {
@@ -457,6 +458,28 @@ export function KomaCalendar({ planner, state, today }: KomaViewProps) {
   )
 }
 
+export function KomaWeekSettings({ planner, state, today, onChange }: KomaTodayProps) {
+  const value = state.weekStart ?? planner.weekStart
+  return (
+    <label className="koma km-week">
+      週の始まり
+      <select
+        value={value}
+        onChange={(e) => {
+          const value = e.target.value
+          if (!isWeekStart(value)) return
+          const action = { type: 'weekStart', value } as const
+          const next = planner.apply(state, today, action)
+          if (next !== state) onChange(next, action)
+        }}
+      >
+        <option value="monday">月曜日</option>
+        <option value="sunday">日曜日</option>
+        <option value="plan">開始日から7日ごと</option>
+      </select>
+    </label>
+  )
+}
 export function KomaBoard({ title = 'コマの計画', className = '', ...props }: KomaBoardProps) {
   const { planner, state, today } = props
   const p = planner.plan(state, today)
@@ -477,7 +500,8 @@ export function KomaBoard({ title = 'コマの計画', className = '', ...props 
         </div>
         <progress aria-label="全体の進み具合" max={planner.goal} value={p.done} />
         <small>
-          第{p.week + 1}週まで　あと {p.left} コマ
+          第{p.week + 1}週（{short(p.periods[p.week].start)}〜{short(p.periods[p.week].end)}）まで　あと{' '}
+          {p.left} コマ
         </small>
       </header>
       <div className="km-nav">
@@ -490,7 +514,10 @@ export function KomaBoard({ title = 'コマの計画', className = '', ...props 
       {view === 0 ? (
         <KomaToday {...props} />
       ) : view === 1 ? (
-        <KomaTable {...props} />
+        <>
+          <KomaWeekSettings {...props} />
+          <KomaTable {...props} />
+        </>
       ) : (
         <KomaCalendar {...props} />
       )}

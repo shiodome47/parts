@@ -1,6 +1,8 @@
 import { dateNumber, prepare, type Schedule } from './config.js'
 import { history, calculate } from './plan.js'
 import type { Action, Config, Day, Entry, Forecast, Koma, Plan, Row, Slot, State } from './types.js'
+import { isWeekStart, weekReports } from './weeks.js'
+export { firstWeekday, isWeekStart } from './weeks.js'
 export type * from './types.js'
 
 export function extraCapacity(plan: Plan, row: Row) {
@@ -13,6 +15,9 @@ export function swapChoices(plan: Plan, slot?: Slot) {
 }
 
 function apply(c: Schedule, p: Plan, state: State, a: Action): State {
+  if (a.type === 'weekStart') {
+    return isWeekStart(a.value) && p.weekStart !== a.value ? { ...state, weekStart: a.value } : state
+  }
   const day = p.today
   if (!c.calendar.has(day)) return state
   const edits = state.edits ?? []
@@ -77,14 +82,20 @@ function apply(c: Schedule, p: Plan, state: State, a: Action): State {
 }
 
 // A forecast owns its synthetic entries. Never expose them to a persistence callback.
-function project(c: Schedule, state: State, today: Day, entries: Entry[]): Forecast {
+function project(
+  c: Schedule,
+  state: State,
+  today: Day,
+  entries: Entry[],
+  report: ReturnType<typeof weekReports>['report'],
+): Forecast {
   const days: Forecast['days'] = new Map()
   const { done, remaining } = calculate(c, state, today, entries)
   let left = remaining
   for (const info of c.days) {
     const day = info.day
     if (day < today) continue
-    const p = calculate(c, state, day, entries)
+    const p = report(calculate(c, state, day, entries), state)
     const items = []
     const itemsOfDay = p.checklist.slice()
     let count = p.count
@@ -105,7 +116,9 @@ function project(c: Schedule, state: State, today: Day, entries: Entry[]): Forec
       }
       // On the last item, check whether completing it unlocks a catch-up slot.
       if (s === itemsOfDay.at(-1) && p.catchUp && !p.deferred.length && count < p.target) {
-        const extra = calculate(c, state, day, entries).checklist.find((x) => x.reserve && !x.entry)
+        const extra = report(calculate(c, state, day, entries), state).checklist.find(
+          (x) => x.reserve && !x.entry,
+        )
         if (extra) itemsOfDay.push(extra)
       }
     }
@@ -116,14 +129,16 @@ function project(c: Schedule, state: State, today: Day, entries: Entry[]): Forec
 
 export function createKoma(config: Config): Koma {
   const c = prepare(config)
+  const weekStart = config.weekStart ?? 'monday'
+  const { report, periods } = weekReports(c, weekStart)
   function plan(state: State, today: Day) {
     dateNumber(today)
-    return calculate(c, state, today, history(c, state, today))
+    return report(calculate(c, state, today, history(c, state, today)), state)
   }
   function forecast(state: State, today: Day) {
     dateNumber(today)
     const entries = history(c, state, today)
-    const result = project(c, state, today, entries.slice())
+    const result = project(c, state, today, entries.slice(), report)
     const swaps = state.swaps ?? [],
       changed = swaps.filter((s) => s.day === today)
     if (!changed.length) return result
@@ -131,7 +146,13 @@ export function createKoma(config: Config): Koma {
       const s = changed.find((x) => e.id === x.id + ':' + x.to)
       return s ? { ...e, id: s.id, subject: s.from } : e
     })
-    const baseline = project(c, { ...state, swaps: swaps.filter((s) => s.day !== today) }, today, original)
+    const baseline = project(
+      c,
+      { ...state, swaps: swaps.filter((s) => s.day !== today) },
+      today,
+      original,
+      report,
+    )
     for (const [day, d] of result.days) {
       const before = baseline.days.get(day)!
       for (const subject of c.materials) {
@@ -148,7 +169,8 @@ export function createKoma(config: Config): Koma {
     end: c.end,
     goal: c.goal,
     minutes: c.minutes,
-    periods: c.periods.map((w) => ({ ...w })),
+    weekStart,
+    periods: periods.map((w) => ({ ...w })),
     plan,
     forecast,
     apply: (state, today, action) => apply(c, plan(state, today), state, action),
