@@ -53,9 +53,29 @@ export function Reading({ today }: { today: string }) {
 
 追加コマの ID は標準で `crypto.randomUUID()` を使います。非対応環境では端末間で重複しない値を返す makeId を渡してください。入れ子のフォームを避けるため、編集画面は form の外に置きます。色は親要素の CSS 変数 `--koma-accent`、`--koma-tint`、`--koma-ink`、`--koma-paper`、`--koma-line`、`--koma-muted` で変更できます。
 
+## 週の始まり（0.2.0 から）
+
+標準は月曜日です。KomaBoard の配分表から変更できます。設定だけを別の場所に出すには `KomaWeekSettings` に planner, state, today, onChange を渡してください。選択は State と一緒に保存します。
+
+| weekStart | 集計 | 1 月 1 日が金曜日で、22 日まで毎日 5 コマの例 |
+| --- | --- | --- |
+| `monday` | 月〜日 | 15・35・35・25 |
+| `sunday` | 日〜土 | 10・35・35・30 |
+| `plan` | 開始日から 7 日ごと（従来） | 35・35・35・5 |
+
+```ts
+const next = planner.apply(state, today, { type: 'weekStart', value: 'sunday' })
+const result = planner.plan(next, today)
+const currentPeriod = result.periods[result.week]
+```
+
+- `createKoma({ ..., weekStart })` の指定は初期値です。保存した `state.weekStart` が優先されます。既存の記録は変換不要です。
+- `planner.periods` は初期値の期間です。画面では `result.periods` と `result.rows[i].weeks` を組み合わせます。`firstWeekday(planner.start, result.weekStart)` は日曜日を 0 とする曜日を返します。
+- **入力の weeks は従来どおり開始日から 7 日ごとの個数です。** 予定を日付に割り振ってから、選択した曜日で集計します。表示用に分けた列を入力データに上書きしないでください。設定の変更で教材ごとの総数、日ごとの順番、完了 ID、メモ、入替、保留は変わりません。期間の最初と最後だけ 7 日未満の週ができます。
+
 ## 配分の決まり
 
-- 期間は start と end を含む 1〜366 日。末尾の reserveDays 日は予備日で、残りを開始日から 7 日ずつ区切ります。最後の週は 7 日未満でも構いません。
+- 期間は start と end を含む 1〜366 日。末尾の reserveDays 日は予備日で、配分の入力は開始日から 7 日ずつ区切ります。予備日は最終週の後に別枠で確保します。
 - daily は通常の予定、capacity は予備を含む 1 日の枠数（省略時は daily）。1〜100 コマ。前日までの遅れがあると通常分の完了後に予備を提案します。予備日は残りを capacity まで提案します。任意の追加実績は capacity を超えても記録できます。minutes は表示用です。
 - 休日は `overrides: { '2028-04-02': { daily: 0 } }`。日別指定の capacity は省略時にその日の daily になります。予備日の上限変更には daily を 0 として capacity を指定します。
 - 項目は 1〜100 件、合計 10 万コマまで。全項目を total で渡すと各週の予定枠に応じて整数で配分します。週ごとに決めたいときは、全項目で total を省いて `weeks: [14, 14]` のように各週の個数を並べます。週の累計目標と実績の差が大きい項目を、その週の配分に対する割合で優先します。余裕がある日は週の目標で止めます。
@@ -89,6 +109,7 @@ console.log(forecast.days.get(today), forecast.remaining)
 
 | action.type | 一緒に渡す値 | 動作 |
 | --- | --- | --- |
+| weekStart | value | monday・sunday・plan のうち 1 つを保存 |
 | check | key, at? | 1 コマ完了 |
 | memo / undo | id, memo（memo のみ） | 実績 ID を指定してメモ変更、またはメモごと完了を取り消す |
 | swap | key, to | 未完了の通常枠を別の項目 ID に交換。完了前なら original に戻せる |
@@ -97,7 +118,7 @@ console.log(forecast.days.get(today), forecast.remaining)
 
 ## 保存と移行
 
-State は JSON 化できる entries（実績）、swaps（入替）、edits（追加と保留）です。項目 ID と計画を固定して、計画ごとに State を分けます。実績は `{ id, day, subject, at?, memo? }`。同一 ID は先頭の 1 件で計算します。既存の実績 ID は保持してください。通常の枠は日付・項目・何番目かで識別し、入替後は別 ID です。生成 ID の接頭辞 daily-、reserve-、extra-、later- は予約済みです。
+State は JSON 化できる weekStart（省略可）、entries（実績）、swaps（入替）、edits（追加と保留）です。項目 ID と計画を固定して、計画ごとに State を分けます。実績は `{ id, day, subject, at?, memo? }`。同一 ID は先頭の 1 件で計算します。既存の実績 ID は保持してください。通常の枠は日付・項目・何番目かで識別し、入替後は別 ID です。生成 ID の接頭辞 daily-、reserve-、extra-、later- は予約済みです。
 
 過去の未完了の編集は今日の予定に持ち越しません。実績から残りを組み直すので、夜に整理し忘れても翌朝に書き込みは不要です。複数端末で競合したメモや削除の解決、バックアップ、永続化は利用側が担当します。閲覧用に返したオブジェクトを直接編集しないでください。
 

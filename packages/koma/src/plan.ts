@@ -22,14 +22,22 @@ function counts(entries: Entry[]) {
 
 // A completed exchange can borrow from a later week. Trade the debt back
 // into that week, preserving both the column totals and the subject totals.
-function balance(c: Schedule, entries: Entry[], swaps: readonly Swap[]): Material[] {
+export function balance(
+  c: Pick<Schedule, 'periods' | 'materials'>,
+  entries: Entry[],
+  swaps: readonly Swap[],
+  regrouped = false,
+): Material[] {
   if (!swaps.length) return c.materials
+  // In a regrouped view an earlier exchange can shift the order across a later boundary.
   const rows = c.materials.map((m) => ({ ...m, weeks: m.weeks.slice() }))
   const log = new Map(entries.map((e) => [e.id, e]))
   for (const [w, period] of c.periods.slice(0, -1).entries()) {
     const moved = swaps.filter((s) => {
       const e = log.get(s.id + ':' + s.to)
-      return s.day >= period.start && s.day <= period.end && e?.day === s.day && e.subject === s.to
+      return (
+        (regrouped || s.day >= period.start) && s.day <= period.end && e?.day === s.day && e.subject === s.to
+      )
     })
     if (!moved.length) continue
     const n = counts(entries.filter((e) => e.day <= period.end))
@@ -238,6 +246,8 @@ export function calculate(c: Schedule, state: State, today: Day, entries: Entry[
   }
   return {
     today,
+    weekStart: 'plan',
+    periods: c.periods,
     day,
     week,
     rows,

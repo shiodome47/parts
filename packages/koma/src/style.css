@@ -300,3 +300,16 @@
   flex: 1;
   border-radius: 4px;
 }
+.koma.km-week {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5em;
+  padding: 0.9em 1em 0;
+}
+.koma.km-week select {
+  width: auto;
+  max-width: 100%;
+  margin: 0;
+}
