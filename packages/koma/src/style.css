@@ -1,0 +1,302 @@
+.koma {
+  --ink: var(--koma-ink, #223b39);
+  --accent: var(--koma-accent, #17665a);
+  --paper: var(--koma-paper, #fffefa);
+  --tint: var(--koma-tint, #edf5ef);
+  --line: var(--koma-line, #dee6df);
+  --muted: var(--koma-muted, #5b6f6c);
+  font: inherit;
+  color: var(--ink);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+  min-width: 0;
+}
+.koma,
+.koma * {
+  box-sizing: border-box;
+}
+.koma.km-board {
+  max-width: 46rem;
+  margin: auto;
+  background: var(--paper);
+  border-radius: 1.35rem;
+  border: 1px solid var(--line);
+  overflow: hidden;
+  box-shadow: 0 6px 24px #15362809;
+}
+.koma h2,
+.koma h3,
+.koma p {
+  margin: 0;
+}
+.koma h2 {
+  font-size: 1.45em;
+  margin: 0.24em 0 0.6em;
+}
+.koma h3 {
+  font-size: 1.1em;
+  display: flex;
+  justify-content: space-between;
+  gap: 0.4em;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.koma h3 span {
+  color: var(--accent);
+  font-size: 0.86em;
+}
+.koma small,
+.koma p {
+  display: block;
+  font-size: 0.86em;
+  color: var(--muted);
+  white-space: pre-wrap;
+}
+.koma small:empty,
+.koma ul:empty {
+  display: none;
+}
+.koma button,
+.koma input,
+.koma select,
+.koma textarea {
+  font: inherit;
+  color: inherit;
+  min-height: 44px;
+  max-width: 100%;
+  border-radius: 0.75em;
+  padding: 0.45em 0.7em;
+  background: var(--paper);
+  border: 1px solid var(--line);
+}
+.koma button {
+  font-weight: 650;
+  font-size: 0.9em;
+  cursor: pointer;
+  color: var(--accent);
+  touch-action: manipulation;
+}
+.koma button:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+.koma :focus-visible {
+  outline: 3px solid #db8712;
+  outline-offset: 1px;
+}
+.koma button:hover:not(:disabled),
+.koma button[aria-expanded='true'] {
+  border-color: var(--accent);
+}
+.koma button.km-main,
+.koma .km-nav button[aria-pressed='true'],
+.koma .km-calendar button[aria-pressed='true'] {
+  background: var(--accent);
+  color: white;
+}
+.koma > header {
+  padding: 1.2em 1.25em 1em;
+  background: var(--tint);
+}
+.koma > header span {
+  font-size: 0.83em;
+  border-radius: 2em;
+  background: var(--paper);
+  padding: 0.22em 0.75em;
+}
+.koma > header strong {
+  font-size: 1.15em;
+  color: var(--accent);
+}
+.koma progress {
+  width: 100%;
+  height: 0.6em;
+  border: 0;
+  display: block;
+  border-radius: 2em;
+  overflow: hidden;
+  background: var(--line);
+  accent-color: var(--accent);
+  margin: 0.5em 0;
+}
+.koma progress::-webkit-progress-bar {
+  background: var(--line);
+}
+.koma progress::-webkit-progress-value {
+  background: var(--accent);
+  border-radius: 2em;
+}
+.koma progress::-moz-progress-bar {
+  background: var(--accent);
+}
+.koma .km-line,
+.koma .km-nav,
+.koma .km-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5em;
+}
+.koma .km-nav {
+  padding: 0.5em 0.75em;
+  border-bottom: 1px solid var(--line);
+  gap: 0.15em;
+}
+.koma .km-nav button {
+  flex: 1 1 auto;
+  border: 0;
+  padding: 0.35em;
+}
+.koma .km-tools {
+  flex-wrap: wrap;
+}
+.koma .km-tools button {
+  flex: 1 auto;
+}
+.koma.km-section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.9em;
+  padding: clamp(0.65em, 3vw, 1.2em);
+  background: var(--paper);
+}
+.koma .km-list {
+  display: grid;
+  gap: 0.5em;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.koma .km-list li {
+  border: 1px solid var(--line);
+  border-radius: 0.9em;
+  padding: 0.65em 0.7em;
+  min-width: 0;
+}
+.koma .km-list li[data-done] {
+  padding-left: 0.22em;
+}
+.koma .km-list li[data-done='true'] {
+  background: var(--tint);
+}
+.koma .km-grow {
+  min-width: 0;
+  flex: 1;
+}
+.koma .km-check {
+  padding: 0;
+  width: 44px;
+  flex: none;
+  border: 0;
+  background: none;
+}
+.koma .km-check span {
+  display: grid;
+  place-items: center;
+  line-height: 1;
+  border-radius: 9px;
+  border: 2px solid var(--accent);
+  margin: auto;
+  width: 26px;
+  height: 26px;
+}
+.koma .km-check[aria-pressed='true'] span {
+  background: var(--accent);
+  color: white;
+}
+.koma .km-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.68em;
+  padding: 1em;
+  background: var(--tint);
+  border-radius: 0.85em;
+}
+.koma .km-list .km-form {
+  margin: 0.5em 0 0 0.4em;
+}
+.koma :is(select, textarea, input[type='number']) {
+  display: block;
+  width: 100%;
+  margin-top: 0.25em;
+}
+.koma textarea {
+  resize: vertical;
+}
+.koma input[type='checkbox'] {
+  min-height: 20px;
+  width: 20px;
+  vertical-align: middle;
+  accent-color: var(--accent);
+}
+.koma label {
+  cursor: pointer;
+  padding: 0.35em 0;
+}
+.koma .km-dot {
+  display: inline-block;
+  width: 0.6em;
+  height: 0.6em;
+  background: var(--accent);
+  border-radius: 50%;
+  margin-right: 0.45em;
+}
+.koma .km-scroll {
+  overflow: auto;
+}
+.koma table {
+  white-space: nowrap;
+  border-spacing: 0;
+  width: 100%;
+  font-size: 0.88em;
+  text-align: center;
+}
+.koma :is(th, td) {
+  padding: 0.65em;
+  border-bottom: 1px solid var(--line);
+}
+.koma th:first-child {
+  position: sticky;
+  left: 0;
+  background: var(--paper);
+  white-space: normal;
+  min-width: 6em;
+  max-width: 10em;
+  text-align: left;
+}
+.koma table [data-now='true'] {
+  background: var(--tint);
+  font-weight: bold;
+}
+.koma .km-calendar {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 3px;
+  text-align: center;
+}
+.koma .km-calendar button {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  border-radius: 0.55em;
+  padding: 0.27em 0;
+}
+.koma .km-calendar button[aria-current] {
+  border: 2px solid var(--accent);
+}
+.koma .km-calendar button small {
+  font-size: 0.78em;
+  color: inherit;
+}
+.koma .km-calendar span {
+  display: flex;
+  width: 82%;
+  gap: 1px;
+  height: 4px;
+}
+.koma .km-calendar i {
+  background: currentColor;
+  flex: 1;
+  border-radius: 4px;
+}

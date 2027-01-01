@@ -1,0 +1,104 @@
+# @shiodome47/koma
+
+「この日までに何コマ進めたいか」を決めて、今日の分をチェックします。正答率やタイマーは不要です。予定と実績は別々に扱い、未完了分は翌日以降の計画に反映します。
+
+- **画面をそのまま使う**　React 18 / 19。今日・配分表・カレンダーをまとめて、または個別に設置できます。
+- **既存の画面に組み込む**　`@shiodome47/koma/core` は React 不要の ESM です。日付と記録を引数で渡すと同じ入力から同じ計画が得られます。
+- **保存はアプリ側で**　通信、ブラウザへの保存、日付変更のタイマーはありません。同期方式を変えずに利用できます。
+
+## サンプルを動かす
+
+parts のルートで npm 11 と Node.js 22.12 以降を使います。
+
+```sh
+npm ci
+npm exec -w @shiodome47/koma -- vite --open /demo.html
+```
+
+[サンプル](demo.tsx) は固定日で、再読み込みすると初期状態に戻ります。npm 配布物にはサンプルを含めません。
+
+## React で使う
+
+公開後は `npm install @shiodome47/koma`。画面を使う場合は CSS を一度読み込みます。
+
+```tsx
+import { useState } from 'react'
+import { createKoma, KomaBoard, type State } from '@shiodome47/koma'
+import '@shiodome47/koma/style.css'
+
+const planner = createKoma({
+  start: '2028-04-01', end: '2028-04-15', reserveDays: 1,
+  minutes: 25, daily: 3, capacity: 4,
+  subjects: [
+    { id: 'read', title: '読書', total: 28, color: '#1f766b',
+      steps: [[20, '次の章を読む'], [8, '付箋の箇所を読み直す']] },
+    { id: 'write', title: '要約', total: 14, color: '#af6232' },
+  ],
+})
+
+export function Reading({ today }: { today: string }) {
+  const [state, setState] = useState<State>({ entries: [] })
+  return <KomaBoard title="春の読書" planner={planner} today={today}
+    state={state} onChange={setState} memoPlaceholder="ページや気づき" />
+}
+```
+
+本番では保存済みの State を読み込み、`onChange(next, action)` で新しい状態を保存してください。表示を更新するには新しいオブジェクトを渡します。日付は利用者の現地日付を `YYYY-MM-DD` で指定し、日付変更・復帰時にも更新してください。UTC の日付をそのまま使うと地域によっては日付がずれます。
+
+| 画面 | 渡すもの |
+| --- | --- |
+| KomaBoard | planner, state, today, onChange。任意で title, className と KomaToday のオプション |
+| KomaToday | planner, state, today, onChange。任意で renderTask(slot), memoPlaceholder, makeId() |
+| KomaCalendar / KomaTable | planner, state, today。閲覧専用 |
+
+追加コマの ID は標準で `crypto.randomUUID()` を使います。非対応環境では端末間で重複しない値を返す makeId を渡してください。入れ子のフォームを避けるため、編集画面は form の外に置きます。色は親要素の CSS 変数 `--koma-accent`、`--koma-tint`、`--koma-ink`、`--koma-paper`、`--koma-line`、`--koma-muted` で変更できます。
+
+## 配分の決まり
+
+- 期間は start と end を含む 1〜366 日。末尾の reserveDays 日は予備日で、残りを開始日から 7 日ずつ区切ります。最後の週は 7 日未満でも構いません。
+- daily は通常の予定、capacity は予備を含む 1 日の枠数（省略時は daily）。1〜100 コマ。前日までの遅れがあると通常分の完了後に予備を提案します。予備日は残りを capacity まで提案します。任意の追加実績は capacity を超えても記録できます。minutes は表示用です。
+- 休日は `overrides: { '2028-04-02': { daily: 0 } }`。日別指定の capacity は省略時にその日の daily になります。予備日の上限変更には daily を 0 として capacity を指定します。
+- 項目は 1〜100 件、合計 10 万コマまで。全項目を total で渡すと各週の予定枠に応じて整数で配分します。週ごとに決めたいときは、全項目で total を省いて `weeks: [14, 14]` のように各週の個数を並べます。週の累計目標と実績の差が大きい項目を、その週の配分に対する割合で優先します。余裕がある日は週の目標で止めます。
+- steps は任意の `[コマ数, 指示, 補足?]` の配列です。合計をその項目の総コマ数に合わせます。項目 ID は一意で空白だけの値とコロンを使えません。
+- 特定日に連続させる練習は計画に 1 組まで。たとえば `fixed: { subject: 'read', day: '2028-04-10', after: 16, tasks: ['前半', '後半'] }` は前日までの上限を 16 にして当日の先頭に 2 コマを確保します。連続分は総数に含まれ、入れ替え対象から外れます。準備不足でも当日の枠を優先します。予定日に取り組めなかった分は項目の残数として残ります。
+- 無理な日程でも実績やノルマを切り捨てません。buffer は空き枠から残りを引いた値です。週・日別の偏りも含めた見通しは forecast の remaining で確認します。自動配分は最適解を保証するものではありません。
+
+## 計算だけ使う
+
+```ts
+import { createKoma, swapChoices, extraCapacity, type State } from '@shiodome47/koma/core'
+const today = '2028-04-01'
+const k = createKoma({
+  start: today, end: '2028-04-07', daily: 2,
+  subjects: [{ id: 'a', title: '線', total: 7 }, { id: 'b', title: '色', total: 7 }],
+})
+let state: State = { entries: [] }
+const plan = k.plan(state, today)
+const first = plan.checklist[0]
+if (first) {
+  console.log(swapChoices(plan, first), extraCapacity(plan, first.row))
+  state = k.apply(state, today, { type: 'check', key: first.key })
+}
+const forecast = k.forecast(state, today)
+console.log(forecast.days.get(today), forecast.remaining)
+```
+
+- `plan` は rows（項目別）、checklist（完了と未完了）、deferred（今日から外した枠）、count（今日の実績）、dailyGoal（元の予定数）、done（総達成）、remaining、buffer を返します。week は 0 始まり。期間外には今日の枠を作りません。項目の総数を超えた実績は actual に残り、他の項目に振り替えません。
+- `forecast` は今日以降の予定を仮に完了して計算した days（Map）を返します。items に実績と予定、changes に今日の入れ替えによる日別の増減が入ります。過去は plan の entries を参照します。表示しただけで完了扱いにはなりません。
+- `apply` は新しい State を返します。完了済みの再チェックや無効な操作は元のオブジェクトを返します。時刻 at は並べ替え用の任意のミリ秒です。
+
+| action.type | 一緒に渡す値 | 動作 |
+| --- | --- | --- |
+| check | key, at? | 1 コマ完了 |
+| memo / undo | id, memo（memo のみ） | 実績 ID を指定してメモ変更、またはメモごと完了を取り消す |
+| swap | key, to | 未完了の通常枠を別の項目 ID に交換。完了前なら original に戻せる |
+| add | subject, batchId, count, completed?, at? | 元の予定を残して 1〜100 コマ追加。completed が true ならそのまま実績化。batchId は操作ごとに一意にして再送時には同じものを使う |
+| organize | changes の配列（各要素は key, defer） | true で今日は保留、false で今日に戻す。未完了のみ |
+
+## 保存と移行
+
+State は JSON 化できる entries（実績）、swaps（入替）、edits（追加と保留）です。項目 ID と計画を固定して、計画ごとに State を分けます。実績は `{ id, day, subject, at?, memo? }`。同一 ID は先頭の 1 件で計算します。既存の実績 ID は保持してください。通常の枠は日付・項目・何番目かで識別し、入替後は別 ID です。生成 ID の接頭辞 daily-、reserve-、extra-、later- は予約済みです。
+
+過去の未完了の編集は今日の予定に持ち越しません。実績から残りを組み直すので、夜に整理し忘れても翌朝に書き込みは不要です。複数端末で競合したメモや削除の解決、バックアップ、永続化は利用側が担当します。閲覧用に返したオブジェクトを直接編集しないでください。
+
+MIT
