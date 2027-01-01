@@ -6,6 +6,7 @@ shiodome47 のアプリで使い回す、共通部品の置き場です。部品
 |---|---|
 | [`@shiodome47/planner`](packages/planner) | 時間軸とプロジェクト。土台（`/core`：データの形と決まりごと）と、画面（`/timeline`・`/projects`） |
 | [`@shiodome47/koma`](packages/koma) | 期限までのコマ配分、入れ替え・追加・繰り越し、予定と実績のカレンダー。計算だけでも、React の画面付きでも利用可能 |
+| [`@shiodome47/koma-results`](packages/koma-results) | 完了コマを専門アプリから親アプリへ送信・受信。実施日と専用 ID だけを共有し、再送・取り消し・重複確認に対応 |
 | [`@shiodome47/vision-board`](packages/vision-board) | 宝地図（ビジョンボード）。画像と言葉を貼り、拡大して見たいところを覚える |
 | [`@shiodome47/page-title`](packages/page-title) | 貼り付けた URL のページ名（タイトル）を、サーバーで安全に取る（YouTube は oEmbed）。Cloudflare Workers・Vercel（Node）・ブラウザの窓口 |
 | [`@shiodome47/image-store`](packages/image-store) | 合言葉つきの非公開の画像の置き場。サーバー（Cloudflare Workers + R2）と、画面（縮める・置く・読む。linkshelf にそのまま渡せる） |
