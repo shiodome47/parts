@@ -1,0 +1,46 @@
+{
+  "name": "@shiodome47/image-store",
+  "version": "0.1.0",
+  "description": "合言葉つきの非公開の画像の置き場。サーバー（Cloudflare Workers + R2）と、ブラウザ（縮める・置く・読む。linkshelf の uploadImage・loadImage に渡せる）",
+  "keywords": [
+    "image",
+    "upload",
+    "cloudflare-workers",
+    "r2",
+    "linkshelf"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/shiodome47/parts.git",
+    "directory": "packages/image-store"
+  },
+  "bugs": {
+    "url": "https://github.com/shiodome47/parts/issues"
+  },
+  "type": "module",
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./client": {
+      "types": "./dist/client.d.ts",
+      "import": "./dist/client.js"
+    }
+  },
+  "sideEffects": false,
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "vite build && tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "prepublishOnly": "npm run typecheck && npm test",
+    "prepack": "npm run build"
+  }
+}
