@@ -381,11 +381,13 @@ function Column({
   const own = ownHabits(col)
   const slot = slotHabits(col)
   const doneHabits = own.filter((x) => x.checked).length
+  // 今回は中止にしたものは、数に入れない（済みにも、あと何個にも）
+  const countedHabits = own.filter((x) => !x.skipped).length
   // 同じプロジェクトの習慣は、1 行にまとめてたたむ（作業順なら、まとめずに 1 本に並べる）。並べ替えるのは、この列の期間の習慣で、見えているものだけ
   const { single, groups, ids: ownHabitIds } = habitLayout(col, data, openGroups, flat)
   // 切り替えは、まとまりができるとき（同じプロジェクトの習慣が 2 つ以上あるとき）だけ出す。作業順にしている間は、戻せるように出す
   const canFlat = !!col.habitPeriod && (flat || groupHabits(own, data).groups.length > 0)
-  const openTasks = col.tasks.filter((x) => !x.done && !x.faded).length + slot.filter((x) => !x.checked).length
+  const openTasks = col.tasks.filter((x) => !x.done && !x.faded).length + slot.filter((x) => !x.checked && !x.skipped).length
 
   // 習慣の欄（この列の期間の習慣）
   const habitsBlock = col.habitPeriod && (
@@ -393,8 +395,8 @@ function Column({
       <h3 className="pl-block-title">
         習慣
         {own.length > 0 && (
-          <span className={`pl-count${doneHabits === own.length ? ' pl-count-full' : ''}`} data-testid={`habits-${h}`}>
-            {doneHabits}/{own.length}
+          <span className={`pl-count${doneHabits === countedHabits ? ' pl-count-full' : ''}`} data-testid={`habits-${h}`}>
+            {doneHabits}/{countedHabits}
           </span>
         )}
       </h3>
@@ -500,8 +502,8 @@ function Column({
           )}
         </span>
         {own.length > 0 && (
-          <span className={`pl-header-count${doneHabits === own.length ? ' pl-count-full' : ''}`} title="済んだ習慣">
-            {doneHabits}/{own.length}
+          <span className={`pl-header-count${doneHabits === countedHabits ? ' pl-count-full' : ''}`} title="済んだ習慣">
+            {doneHabits}/{countedHabits}
           </span>
         )}
         <span className="pl-column-period">{periodLabel(h, now)}</span>

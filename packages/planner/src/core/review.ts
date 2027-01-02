@@ -1,6 +1,6 @@
 import { addDays, dayKey, periodKey } from './period'
 import { effectiveHorizon, HABIT_HISTORY_LIMIT } from './logic'
-import { isRolling } from './when'
+import { habitSkippedInPeriod, isRolling } from './when'
 import type { Habit, HabitLevel, Horizon, PlannerData, Project, Task } from './types'
 
 /**
@@ -25,6 +25,14 @@ export function habitDoneOn(habit: Habit, day: Date): boolean {
     if (periodKey(habit.period, new Date(y, m - 1, dd)) === key) return true
   }
   return false
+}
+
+/**
+ * その日を含む期間の回を、中止にしていたか（済んでいれば false）。
+ * 中止にした期間は、振り返りでは数えない（できた数にも、続けていた数にも入れない）
+ */
+export function habitSkippedOn(habit: Habit, day: Date): boolean {
+  return habitSkippedInPeriod(habit, day) && !habitDoneOn(habit, day)
 }
 
 /**
@@ -79,10 +87,11 @@ function activeOn(habit: Habit, days: Set<string>, key: string, start: string): 
 
 /**
  * その日に、その習慣を続けていたか（振り返り・カレンダーの「毎日 3/4」の数に入れるか）。
- * 始めた日より前・終えた日（卒業・お休み）から後・休んでいた間は数えない。チェックがある日は数える
+ * 始めた日より前・終えた日（卒業・お休み）から後・休んでいた間・中止にした回の期間は数えない。チェックがある日は数える
  */
 export function habitActiveOn(habit: Habit, day: Date): boolean {
   const days = habitDays(habit)
+  if (!days.has(dayKey(day)) && habitSkippedOn(habit, day)) return false
   return activeOn(habit, days, dayKey(day), startDay(habit, days))
 }
 
@@ -118,6 +127,8 @@ export function habitRecord(habit: Habit, now: Date): HabitRecord {
     all.add(p)
     if (days.has(key)) done.add(p)
   }
+  // 中止にした回の期間は数えない（できていれば、できた数に入れる）
+  for (const p of skippedPeriods(habit)) if (!done.has(p)) all.delete(p)
   // 最後の期間は、まだ途中（または途中で終えた）なので、できたときだけ数える
   const lastPeriod = periodKey(habit.period, last)
   if (!done.has(lastPeriod)) all.delete(lastPeriod)
@@ -126,14 +137,28 @@ export function habitRecord(habit: Habit, now: Date): HabitRecord {
   return { start: new Date(y, m - 1, d), ...(endAt ? { end: endAt } : {}), done: done.size, total }
 }
 
-/** 続いている日数（毎日の習慣だけ。今日まだなら昨日から数える） */
+/** 中止にした回の期間（periodKey の値） */
+function skippedPeriods(habit: Habit): Set<string> {
+  const out = new Set<string>()
+  for (const d of habit.skips ?? []) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) continue
+    const [y, m, dd] = d.split('-').map(Number)
+    out.add(periodKey(habit.period, new Date(y, m - 1, dd)))
+  }
+  return out
+}
+
+/** 続いている日数（毎日の習慣だけ。今日まだなら昨日から数える。中止にした日は、数えずに飛ばす（途切れない）） */
 export function streak(habit: Habit, now: Date): number {
   if (habit.period !== 'day') return 0
   const days = habitDays(habit)
-  let d = days.has(dayKey(now)) ? now : addDays(now, -1)
+  const skipped = new Set(habit.skips ?? [])
+  let d = days.has(dayKey(now)) || skipped.has(dayKey(now)) ? now : addDays(now, -1)
   let n = 0
-  while (days.has(dayKey(d))) {
-    n++
+  for (let guard = 0; guard < 5000; guard++) {
+    const key = dayKey(d)
+    if (days.has(key)) n++
+    else if (!skipped.has(key)) break
     d = addDays(d, -1)
   }
   return n

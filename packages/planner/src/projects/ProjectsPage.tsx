@@ -7,7 +7,8 @@ import { CardBoard, type CardBoardCardState } from 'linkshelf'
 import { changedProjects, projectCards, projectsInReadingOrder } from './projectCards'
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { safeLocalStore } from '../ui/storage'
-import { checkHabitFor, habitChecked, whenDate, yearlyOccurrence } from '../core'
+import { checkHabitFor, habitChecked, habitSkippedInPeriod, whenDate, yearlyOccurrence } from '../core'
+import { useSkipMenu } from '../ui/Skip'
 import {
   childProjects,
   goalBreakdown,
@@ -724,6 +725,9 @@ function RoutineRow({ r, data, apply, now }: { r: Habit; data: PlannerData; appl
   // 毎年の日付を決めたものは、時間軸と同じく「いまの回」（次の 1 回）で見る
   const turn = yearlyOccurrence(r, now)
   const checked = turn ? turn.checked : habitChecked(r, now)
+  // 今回は中止（臨時のお休み・開催中止など）にした回。✕ と取り消し線で出し、押すと取り消す
+  const skipped = !checked && (turn ? !!turn.skipped : habitSkippedInPeriod(r, now))
+  const skip = useSkipMenu(r, data, apply, now, turn?.due, { checked, skipped })
   // ◯か月ごと（前にやってから数える）: 行の印（次 3/7・〜3/7）と、間隔・前にやった日を決める小窓
   const rolling = rollingChip(r, checked, now)
   const rollingMenu = useRollingMenu(r, apply, now)
@@ -758,19 +762,20 @@ function RoutineRow({ r, data, apply, now }: { r: Habit; data: PlannerData; appl
     <li
       ref={row.ref}
       style={row.style}
-      className={`pl-habit${checked ? ' pl-done' : ''}${r.tiers ? ' pl-habit-tiered' : ''}${levelClass(r, checked, now)}${today ? ' pl-today' : ''}${row.isDragging ? ' pl-dragging' : ''}`}
+      className={`pl-habit${checked ? ' pl-done' : ''}${skipped ? ' pl-canceled pl-habit-skipped' : ''}${r.tiers ? ' pl-habit-tiered' : ''}${levelClass(r, checked, now)}${today ? ' pl-today' : ''}${row.isDragging ? ' pl-dragging' : ''}`}
       {...row.handleProps}
     >
       <button
         type="button"
         role="checkbox"
         aria-checked={checked}
-        aria-label={checked ? `「${r.title}」のチェックを外す` : `「${r.title}」をチェック`}
+        aria-label={skipped ? `「${r.title}」の中止を取り消す` : checked ? `「${r.title}」のチェックを外す` : `「${r.title}」をチェック`}
+        title={skipped ? '今回は中止（押すと取り消す）' : undefined}
         className="pl-square"
         // 時間軸に下ろしたもの（やること）があれば、その「終えた」も合わせる（時間軸のチェックと同じ）
-        onClick={() => apply(checkRow(data, r))}
+        onClick={() => (skipped ? skip.unskip() : apply(checkRow(data, r)))}
       >
-        {checked && <Check aria-hidden="true" />}
+        {skipped ? <X aria-hidden="true" /> : checked && <Check aria-hidden="true" />}
       </button>
       {/* 名前と、くり返し・その日。カードがせまくて並ばないときは、くり返し・その日を、名前の下の行へ回す（名前を押しつぶさない） */}
       <div className="pl-routine-main">
@@ -821,6 +826,7 @@ function RoutineRow({ r, data, apply, now }: { r: Habit; data: PlannerData; appl
           ...repsMenu.items,
           ...projectMenu.items,
           'separator',
+          ...skip.items,
           ...checkDay.items,
           end.items[0],
           'separator',

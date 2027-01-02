@@ -4,10 +4,13 @@ import {
   autoDue,
   EVERY_MAX,
   habitChecked,
+  habitClosedInPeriod,
   habitDoneInPeriod,
+  habitSkippedInPeriod,
   isMonthOnly,
   isRolling,
   isYearlyDated,
+  rollingAnchor,
   rollingDue,
   rollingLast,
   whenDate,
@@ -276,6 +279,8 @@ export interface TaskView {
 export interface HabitView {
   habit: Habit
   checked: boolean
+  /** この回（今の期間・行に出している回）を中止にした（済みなら false）。✕ と取り消し線で出す */
+  skipped: boolean
   project?: Project
   /** 下ろした先が生きているので、薄く表示する */
   faded: boolean
@@ -310,6 +315,8 @@ export interface HabitOccurrence {
   due: Date
   /** その回が済みか */
   checked: boolean
+  /** その回を中止にしたか（済みなら false） */
+  skipped?: boolean
   /** 時間軸で出す欄（期日つきのやることと同じ近さの決め方。1 年より先でも「1年」） */
   list: PlaceTarget
 }
@@ -342,7 +349,8 @@ export function yearlyOccurrence(habit: Habit, now: Date): HabitOccurrence | und
   const created = habit.createdAt ? new Date(habit.createdAt) : undefined
   const bornYear = created && !Number.isNaN(created.getTime()) ? created.getFullYear() : undefined
   const beforeBorn = (d: Date) => bornYear !== undefined && d.getFullYear() < bornYear
-  const done = (d: Date) => habitDoneInPeriod(habit, d)
+  // その回が片づいたか（チェックした・中止にした）
+  const done = (d: Date) => habitClosedInPeriod(habit, d)
   // 今日、今年の分をチェックしたか（年をまたぐ回のチェックは、今のチェック checkedAt を変えないので、ここには当たらない）
   const at = habit.checkedAt ? new Date(habit.checkedAt) : undefined
   const checkedToday = !!at && !Number.isNaN(at.getTime()) && dayKey(at) === today
@@ -351,7 +359,8 @@ export function yearlyOccurrence(habit: Habit, now: Date): HabitOccurrence | und
   else if (!done(lastYear) && !beforeBorn(lastYear) && !near(thisYear)) due = lastYear
   else if (past(thisYear) && near(nextYear)) due = nextYear
   else due = thisYear
-  return { due, checked: done(due), list: occurrenceList(habit, due, now) }
+  const checked = habitDoneInPeriod(habit, due)
+  return { due, checked, skipped: !checked && habitSkippedInPeriod(habit, due), list: occurrenceList(habit, due, now) }
 }
 
 /**
@@ -362,7 +371,8 @@ export function yearlyOccurrence(habit: Habit, now: Date): HabitOccurrence | und
  */
 export function rollingOccurrence(habit: Habit, now: Date): HabitOccurrence | undefined {
   if (!isRolling(habit)) return undefined
-  const last = rollingLast(habit)
+  // 前にやった日か、中止にした日から数える（どちらも無ければ、ふつうに、くり返しの列に並べる）
+  const last = rollingAnchor(habit)
   if (!last) return undefined
   const today = dayKey(now)
   if (!habitChecked(habit, now)) {
@@ -371,7 +381,7 @@ export function rollingOccurrence(habit: Habit, now: Date): HabitOccurrence | un
   }
   // 今日のチェックを除いた形で、どこに出ていたかを見る（その前のチェックが無ければ、くり返しの列）
   const { checkedAt: _c, ...rest } = habit
-  const before = rollingLast({ ...rest, history: (habit.history ?? []).filter((d) => d !== today) })
+  const before = rollingAnchor({ ...rest, history: (habit.history ?? []).filter((d) => d !== today) })
   if (!before) return { due: now, checked: true, list: periodHorizon(habit.period) }
   const due = addEvery(before, habit.every!, habit.period as EveryUnit)
   return { due, checked: true, list: occurrenceList(habit, due, now) }
@@ -454,10 +464,14 @@ export function buildColumns(data: PlannerData, now: Date): ColumnView[] {
           : auto && dueDay
             ? habitDoneInPeriod(habit, dueDay)
             : habitChecked(habit, now)
+      const skipped =
+        !checked &&
+        (turn ? !!turn.skipped : habitSkippedInPeriod(habit, !isRolling(habit) && auto && dueDay ? dueDay : now))
       const child = activeHabitChild(habit, data.tasks, now)
       return {
         habit,
         checked,
+        skipped,
         project: habit.projectId ? projects.get(habit.projectId) : undefined,
         faded: !!child && !checked && !auto,
         placedTo: child && !auto ? (isForTomorrow(child, now) ? 'tomorrow' : isForNextWeek(child, now) ? 'nextweek' : (child.horizon as BoardHorizon)) : undefined,
@@ -608,8 +622,15 @@ function descendantsOf(tasks: Task[], id: string, now: Date, seen = new Set<stri
 export function toggleDone(data: PlannerData, task: Task, now: Date): Changes {
   const finishing = !task.doneAt
   const tasks = doneTasks(data, task, finishing, now)
-  // やめたのを取り消すときは、習慣のチェックには触れない（やめたときに付けていないので）
-  if (task.canceled) return { tasks }
+  // やめたのを取り消すときは、習慣のチェックには触れない（やめたときに付けていないので）。
+  // 習慣から下ろしたものなら、やめたときに中止にした習慣の回を、元に戻す
+  if (task.canceled) {
+    const id = habitIdOf(task, new Map(data.tasks.map((t) => [t.id, t])))
+    const habit = id ? data.habits.find((x) => x.id === id) : undefined
+    const at = task.doneAt ? new Date(task.doneAt) : undefined
+    const back = habit && at && !Number.isNaN(at.getTime()) ? withoutSkip(habit, at, now) : undefined
+    return back && back !== habit ? { tasks, habits: [back] } : { tasks }
+  }
   // 習慣から下ろしたもの（さらに下ろしたものも）なら、習慣の今の期間のチェックも合わせる。
   // 取り消すときは、今の期間に終えたものだけ（前の期間に終えたものを取り消しても、今の期間のチェックは外さない）
   const habitId = habitIdOf(task, new Map(data.tasks.map((t) => [t.id, t])))
@@ -697,7 +718,8 @@ function doneTasks(data: PlannerData, task: Task, finishing: boolean, now: Date,
  * やめる（やらないことにする）。終えたのと同じく列から消える（その期間が過ぎるまでは、✕ と取り消し線で残る）。
  * 下ろした先・元も一緒に（終えるときと同じ。下ろした先は、同じものを短い列に置いたものなので）。
  * もう終えたものには付けない。習慣から下ろしたものでも、習慣のチェックは付けない（習慣をやめるのは「卒業・お休み」）。
- * 取り消すときは toggleDone（✕ を押す）
+ * 習慣から下ろしたものは、習慣のその回を中止にする（skipHabit と同じ。振り返りでは、数えない回）。
+ * 取り消すときは toggleDone（✕ を押す。習慣の中止も戻る）
  */
 export function cancelTask(data: PlannerData, task: Task, now: Date): Changes {
   if (task.doneAt) return {}
@@ -709,7 +731,75 @@ export function cancelTask(data: PlannerData, task: Task, now: Date): Changes {
     .map((id) => byId.get(id))
     .filter((x): x is Task => !!x && !x.doneAt)
     .map((x) => ({ ...x, doneAt: t, canceled: true as const, updatedAt: t }))
-  return tasks.length ? { tasks } : {}
+  if (!tasks.length) return {}
+  // 習慣から下ろしたもの（今回だけ、やることにしたもの）なら、習慣のその回も中止にする
+  // （やめた写しは、習慣とのつながりが切れるので、中止にしないと、習慣の行が「まだ」でまた出てくる）
+  const habitId = habitIdOf(task, byId)
+  const habit = habitId ? data.habits.find((x) => x.id === habitId) : undefined
+  const skipped = habit ? withSkip(habit, turnDay(habit, now), now) : undefined
+  return skipped && skipped !== habit ? { tasks, habits: [skipped] } : { tasks }
+}
+
+// ─── 中止（今回はお休み。臨時の開催中止など） ─────────────────
+
+/** 中止の記録の上限（古いものから消す） */
+export const HABIT_SKIPS_LIMIT = 200
+
+/** 習慣の、いま片づける回の日（毎年の日付つきは、いまの回の日。ほかは今日） */
+function turnDay(habit: Habit, now: Date): Date {
+  return yearlyOccurrence(habit, now)?.due ?? now
+}
+
+/** その回（day を含む期間）を中止にした形（もう済み・もう中止なら、そのままの habit） */
+function withSkip(habit: Habit, day: Date, now: Date): Habit {
+  const at = isRolling(habit) ? now : day
+  if (habitClosedInPeriod(habit, at)) return habit
+  const key = dayKey(at)
+  const skips = [...(habit.skips ?? []).filter((d) => d !== key), key].sort().slice(-HABIT_SKIPS_LIMIT)
+  return { ...habit, skips, updatedAt: iso(now) }
+}
+
+/** その回（day を含む期間。毎年の日付つきは、day にいちばん近い回）の中止を取り消した形（中止が無ければ、そのままの habit） */
+function withoutSkip(habit: Habit, day: Date, now: Date): Habit {
+  const skips = habit.skips ?? []
+  let drop: (d: string) => boolean
+  if (isYearlyDated(habit)) {
+    // 中止にした回の日は、中止にした日と違う（来年の回を早めに中止にしたときなど）。1 年以内で、いちばん近いもの
+    const near = skips
+      .map((d) => ({ d, gap: Math.abs(noonOf(d).getTime() - day.getTime()) }))
+      .filter((x) => x.gap <= 366 * 86400000)
+      .sort((a, b) => a.gap - b.gap)[0]
+    drop = (d) => d === near?.d
+  } else if (isRolling(habit)) {
+    drop = (d) => d === dayKey(day)
+  } else {
+    const key = periodKey(habit.period, day)
+    drop = (d) => periodKey(habit.period, noonOf(d)) === key
+  }
+  const kept = skips.filter((d) => !drop(d))
+  if (kept.length === skips.length) return habit
+  const { skips: _s, ...rest } = habit
+  return { ...rest, ...(kept.length ? { skips: kept } : {}), updatedAt: iso(now) }
+}
+
+/**
+ * 今回を中止にする（臨時のお休み・開催中止など）。その回は、済みと同じく「その日」の欄から外れるが、
+ * できた数には入れない（振り返りでは、数えない期間）。◯日ごと などは、今日から次の回を数える。
+ * day は、その回の日（行に出している回。前の期間の「その日」を出しているときなど）。省略すると今日（毎年の日付つきは、いまの回）。
+ * 今回だけ、やることにしていた（下ろした）なら、そのやることも、やめたことにする。もう済んだ回には付けない
+ */
+export function skipHabit(data: PlannerData, habit: Habit, day: Date | undefined, now: Date): Changes {
+  const next = withSkip(habit, day ?? turnDay(habit, now), now)
+  if (next === habit) return {}
+  const copy = activeHabitChild(habit, data.tasks, now)
+  const canceled = copy && !copy.doneAt ? cancelTask({ ...data, habits: data.habits.filter((x) => x.id !== habit.id) }, copy, now).tasks : undefined
+  return canceled?.length ? { habits: [next], tasks: canceled } : { habits: [next] }
+}
+
+/** 中止を取り消す（その回は、また「まだ」に戻る）。day は、中止にした回の日（省略すると今日） */
+export function unskipHabit(habit: Habit, day: Date | undefined, now: Date): Changes {
+  const next = withoutSkip(habit, day ?? now, now)
+  return next === habit ? {} : { habits: [next] }
 }
 
 /** 同じ列・同じ優先度の中で、1 つ上・下と入れ替える */

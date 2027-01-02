@@ -197,6 +197,22 @@ function App() {
 - データは、`Habit.every`（2〜99 の数。`period` が `'day'`・`'week'`・`'month'` のときに効き、その単位で数える。3日ごと = `period: 'day', every: 3`）
 - **アプリの側で**: 毎日の習慣だけを数える画面（達成の表・連続の日数など）では、`isRolling(habit)` のものを外す（◯日ごとは、毎日やるものではない）
 
+### 今回は中止（臨時のお休み・開催中止）（0.22.0 から）
+
+毎週の定例会などが、臨時で中止になったときに使います。チェック（できた）とは別の「中止」の印です。
+
+| 操作 | どうなるか |
+|---|---|
+| ルーチンの … →「今回は中止（お休み・開催中止）」 | 行に出している回（今週の分・今月の分・いまの回）を中止にする。今日のやることの欄などに「その日」で出ていたものは、その欄から外れる。ルーチンの並び（今週の列の習慣の欄など）では、灰色の ✕ と取り消し線で残る。下の知らせの「取り消す」で戻せる |
+| ✕ を押す・… →「中止を取り消す」 | 中止を取り消して、「まだ」に戻す |
+| 今回だけやることにしたもの（下ろしたもの）を「やめる」 | ルーチンのその回も、中止になる（ルーチンの行が「まだ」でまた出てこない）。✕ を押して、やめたのを取り消すと、中止も戻る |
+
+- 次の回（来週・来月・来年）は、いつもどおり「まだ」で出ます
+- ◯日ごと・◯週間ごと などは、**中止にした日から**次の回を数えます（前にやった日は変わらない）
+- 振り返りでは、中止にした回の期間は**数えません**（できた数にも、続けていた数にも入れない）。毎日のルーチンは、中止にした日で、続いている日数が途切れません
+- 習慣の数（0/3 など）にも入れません
+- プロジェクトの画面のルーチン目標でも、同じように中止にできます
+
 ### 色を合わせる
 
 見た目は `.planner` の中だけに効き、色は変数で決まります。使う側の CSS で上書きすると、アプリの色に合わせられます。
@@ -218,6 +234,12 @@ function App() {
 習慣の 3 段階の色は `--pl-tier-top`（上。濃紫 `#4a2a6e`、暗い画面では `#a07cd0`）・`--pl-tier-top-text`（濃紫の上の ✓ と文字の色）・`--pl-tier-low`（低。`--pl-accent` を薄くした緑）です。中は `--pl-accent` です。
 
 チェックの丸・四角の枠は、`--pl-muted` と `--pl-border` を混ぜた色です（区切り線より濃い）。中は `--pl-panel` で塗るので、中のプロジェクトの灰色（`--pl-panel-2`）や「今日」の色の帯の上でも見えます。
+
+### 0.22.0 で変えたこと
+
+- ルーチンに「今回は中止（お休み・開催中止）」を足した（上の「今回は中止」）。今回だけやることにしたものを「やめる」と、ルーチンのその回も中止になる
+- データの形: `Habit.skips`（中止にした回の日 YYYY-MM-DD の一覧。足しただけで、前の版のデータはそのまま読める）
+- 関数: `skipHabit`・`unskipHabit`・`habitSkippedInPeriod`・`habitClosedInPeriod`・`rollingAnchor`・`habitSkippedOn`。`HabitView.skipped`・`HabitOccurrence.skipped`
 
 ### 0.21.0 で変えたこと
 
@@ -303,7 +325,7 @@ const data: PlannerData = { tasks: [], habits: [], projects: [] }
 | 形 | 中身 |
 |---|---|
 | `Task` | やること。`horizon`（列）・`priority`（A〜D・P）・`due`（期日 YYYY-MM-DD）・`projectId` など。回数の目標は `count`（`target` めざす数・`done` 今の数・`log` 日ごとに足した数）。やめたものは `canceled: true`（`doneAt` にやめた日時） |
-| `Habit` | 習慣（くり返し）。記録（`history`）が上限で古い日を消したら、残っている一番古い日を `historyFrom` に。`period`（毎日・毎週・毎月・毎年）と「その日」（`weekday`・`day`・`yearDay`）。終えたら `endedAt`・`endedAs`（`'graduated'` 卒業／`'paused'` お休み）・`endNote`（ひとこと）。また始めたら、休んでいた間を `breaks` に残す。3 段階は `tiers`（`low`・`mid`・`top` の中身）と `levels`（チェックした日ごとの段階 1 低・2 中・3 上。無い日は段階を付ける前のチェック）。`every`（2〜99）を付けた毎日・毎週・毎月の習慣は「◯日ごと・◯週間ごと・◯か月ごと」（前にやってから数える） |
+| `Habit` | 習慣（くり返し）。記録（`history`）が上限で古い日を消したら、残っている一番古い日を `historyFrom` に。`period`（毎日・毎週・毎月・毎年）と「その日」（`weekday`・`day`・`yearDay`）。終えたら `endedAt`・`endedAs`（`'graduated'` 卒業／`'paused'` お休み）・`endNote`（ひとこと）。また始めたら、休んでいた間を `breaks` に残す。3 段階は `tiers`（`low`・`mid`・`top` の中身）と `levels`（チェックした日ごとの段階 1 低・2 中・3 上。無い日は段階を付ける前のチェック）。`every`（2〜99）を付けた毎日・毎週・毎月の習慣は「◯日ごと・◯週間ごと・◯か月ごと」（前にやってから数える）。中止にした回は `skips`（その回の日 YYYY-MM-DD の一覧。振り返りでは数えない期間） |
 | `Project` | プロジェクト・テーマ。テーマの中にプロジェクトを入れられる（1 段だけ）。`goalId` は、そのプロジェクトが「中身」になっている期日目標 |
 
 アプリは、`PlannerData` に自分の項目（日記など）を足した形で持って構いません。土台の関数は、足した項目を変えずに残します。
@@ -342,6 +364,7 @@ data = applyChanges(data, toggleDone(data, data.tasks[0], now))
 | やること | `newTask` `toggleDone` `placeDown`（今日やる、などで下ろす）`returnUp` `moveTo` `moveStep` `setPriority` `setDue` `removeTask` `reorderTasks` `postponeToTomorrow` `bringToToday` `cancelTask`（やめる。取り消しは `toggleDone`）／`setDoneDay(data, task, day, now)` 終えた日を決める（まだのものは、その日に終えたことにする。終えたものは、終えた日を変える。先の日・やめたものは何もしない）／`dropTask(data, task, list, { overId, after, priority }, now)` ドラッグで、ほかの欄へ落とす（移す・下ろし直す・元に戻す・下ろす、を見分ける）／`taskDropBlock(data, task, list, now)` 落とせないわけ（`done`・`dated`・`habit`。落とせるなら undefined）／`taskDropTargets(data, task, now)` 落とせる欄 |
 | 習慣 | `newHabit` `toggleHabit` `toggleHabitAll` `checkHabitFor`（時間軸の行のチェック。週・月の変わり目の「その日」は、その日の期間に付ける）`placeHabitDown` `habitToTask` `removeHabit`（下ろした先のまだのものも消す）`reorderHabits` `reorderRoutine`（プロジェクトのルーチン目標の並べ替え）`moveHabitToProject`（ほかのプロジェクトへ移す・外す。下ろした先のまだのやることもそろえる）`moveHabitToPeriod(data, habit, period, ids, { overId, after, projectId }, now)`（ドラッグで、ほかの期間の列へ移す）`habitChecked(habit, now)`（今、済みか。間隔のある習慣は、今日チェックしたか）`setHabitCheckDay(data, habit, day, now)`（その日にできたことにする・チェックした日を変える） |
 | 習慣を終える | `endHabit(data, habit, 'graduated' \| 'paused', ひとこと, now)` 卒業・お休み（終えた習慣なら、終え方とひとことだけ変える）／`resumeHabit(data, habit, now)` また始める／`endedHabits(habits)` 終えた習慣を新しい順に。`buildColumns` の列は、終えた習慣を `habits` に入れず `ended` に入れる |
+| 今回は中止 | `skipHabit(data, habit, day, now)` その回を中止にする（day は行に出している回の日。省略で今日。下ろしたやることも、やめたことにする）／`unskipHabit(habit, day, now)` 取り消す／`habitSkippedInPeriod(habit, day)` その日の期間の回を中止にしたか／`habitClosedInPeriod(habit, day)` 済み・中止のどちらか／`habitSkippedOn(habit, day)`（振り返り用。済んでいれば false） |
 | くり返しの「その日」 | 毎月: `withDay(habit, 20 \| 'end' \| 'w2-3' \| 'wL-5')`／毎週・毎年: `withWhen(habit, 3 \| '12-06' \| '12')`／`whenLabel` `whenDate` `monthDayDate`／`yearlyOccurrence(habit, now)` 毎年の日付を決めた習慣の「いまの回」（その日 `due`・済みか `checked`・出す欄 `list`）／`isYearlyDated(habit)` `yearlyDate(habit, year)`。`buildColumns` の列には、明日・来週の欄に出す習慣（`tomorrowHabits`・`nextWeekHabits`）もある |
 | 間隔のある習慣 | `setHabitEvery(habit, 3 \| undefined, now, 'day' \| 'week' \| 'month')` 間隔を決める（単位を省くと、今のくり返しのまま）・外す／`setHabitLastDone(habit, day \| undefined, now)` 前にやった日を決める・直す／`isRolling(habit)`／`rollingLast(habit)` 前にやった日／`rollingDue(habit)` 次の期日／`addEvery(day, 3, 'week')` 間隔のぶん先の日／`rollingOccurrence(habit, now)` 間隔のある習慣の「いまの回」（期日 `due`・済みか `checked`・出す欄 `list`）／`habitOccurrence(habit, now)` 毎年の日付つき・間隔のある習慣を、まとめて見る（どちらでもなければ undefined）／`repeatName(habit)` くり返しの名前（毎月・3日ごと・2週間ごと・半年ごと …）／`everyName(3, 'week')`／`EVERY_UNITS` `EVERY_UNIT_NAME`（日・週間・か月）`EVERY_PRESETS`（よく使う数）`EVERY_MAX`（99）。`newHabit` は `every` を受け取る。前の版の `rollingOpenFrom`（また「まだ」に戻る日）は、なくした |
 | プロジェクト | `newProject` `topProjects` `childProjects` `moveProject` `removeProject` `reorderProjects` `projectGoals`（終えていないもの・終えたもの＝新しく終えた順）`reorderGoals` `moveGoalToProject(data, goalId, projectId, { overId, after }, now)`（期日目標を、ほかのプロジェクトへ移す。下ろした先のまだのやることもそろえる） |
