@@ -545,6 +545,15 @@ dialog.km-outline .ko-title button {
   color: inherit;
   font-size: 11px;
 }
+.km-outline .ko-cell {
+  display: flex;
+  align-items: center;
+}
+dialog.km-outline .ko-cell > button {
+  flex: none;
+  min-width: 40px;
+  padding: 0.4rem;
+}
 dialog.km-outline .ko-grid td textarea {
   appearance: none;
   font: inherit;

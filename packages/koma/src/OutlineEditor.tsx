@@ -6,6 +6,8 @@ export interface KomaOutlineProps {
   outline: Outline
   /** Apply changes atomically. Rejection or false keeps the editor open. */
   onSave: (changes: OutlineChange[]) => void | boolean | Promise<boolean | void>
+  /** Optional control beside the cell. Link log actions to row.entry.id, not row.number. */
+  renderRowAction?: (row: OutlineRow) => ReactNode
   children?: ReactNode
 }
 export function KomaOutline(props: KomaOutlineProps) {
@@ -27,7 +29,13 @@ export function KomaOutline(props: KomaOutlineProps) {
   )
 }
 const batch = 90
-function Editor({ outline, title, onSave, close }: KomaOutlineProps & { close: () => void }) {
+function Editor({
+  outline,
+  title,
+  onSave,
+  renderRowAction,
+  close,
+}: KomaOutlineProps & { close: () => void }) {
   const ref = useRef<HTMLDialogElement>(null)
   const fields = useRef(new Map<number, HTMLTextAreaElement>())
   const [original] = useState(() => outline.rows.map((r) => r.text))
@@ -88,7 +96,8 @@ function Editor({ outline, title, onSave, close }: KomaOutlineProps & { close: (
       setBusy(false)
     }
   }
-  function line({ number: n, entry, fixed }: OutlineRow) {
+  function line(row: OutlineRow) {
+    const { number: n, entry, fixed } = row
     const active = n === next?.number
     return (
       <tr
@@ -106,41 +115,44 @@ function Editor({ outline, title, onSave, close }: KomaOutlineProps & { close: (
           )}
         </th>
         <td>
-          <textarea
-            ref={(el) => {
-              if (el) fields.current.set(n, el)
-              else fields.current.delete(n)
-            }}
-            aria-label={n + 'コマ目の内容'}
-            placeholder="未定"
-            rows={1}
-            readOnly={busy}
-            value={values[n - 1] ?? ''}
-            onChange={(e) => write(n, [e.target.value])}
-            onKeyDown={(e) => {
-              if (e.key !== 'Enter' || e.nativeEvent.isComposing || e.keyCode === 229 || e.shiftKey || busy)
-                return
-              e.preventDefault()
-              const field = fields.current.get(n + 1)
-              if (field) {
-                field.focus()
-                field.select()
-              } else e.currentTarget.blur()
-            }}
-            onPaste={(e) => {
-              if (busy) return
-              const lines = e.clipboardData.getData('text/plain').split(/\r\n?|\n/)
-              if (lines.length < 2) return
-              e.preventDefault()
-              if (lines.at(-1) === '') lines.pop()
-              if (lines.length > total - n + 1) {
-                setError('残りの行に収まるように貼り付けてください。')
-                return
-              }
-              show((max) => Math.max(max, Math.ceil((n + lines.length - 1) / 10) * 10))
-              write(n, lines)
-            }}
-          />
+          <div className="ko-cell">
+            <textarea
+              ref={(el) => {
+                if (el) fields.current.set(n, el)
+                else fields.current.delete(n)
+              }}
+              aria-label={n + 'コマ目の内容'}
+              placeholder="未定"
+              rows={1}
+              readOnly={busy}
+              value={values[n - 1] ?? ''}
+              onChange={(e) => write(n, [e.target.value])}
+              onKeyDown={(e) => {
+                if (e.key !== 'Enter' || e.nativeEvent.isComposing || e.keyCode === 229 || e.shiftKey || busy)
+                  return
+                e.preventDefault()
+                const field = fields.current.get(n + 1)
+                if (field) {
+                  field.focus()
+                  field.select()
+                } else e.currentTarget.blur()
+              }}
+              onPaste={(e) => {
+                if (busy) return
+                const lines = e.clipboardData.getData('text/plain').split(/\r\n?|\n/)
+                if (lines.length < 2) return
+                e.preventDefault()
+                if (lines.at(-1) === '') lines.pop()
+                if (lines.length > total - n + 1) {
+                  setError('残りの行に収まるように貼り付けてください。')
+                  return
+                }
+                show((max) => Math.max(max, Math.ceil((n + lines.length - 1) / 10) * 10))
+                write(n, lines)
+              }}
+            />
+            {renderRowAction?.(row)}
+          </div>
         </td>
       </tr>
     )
