@@ -313,3 +313,309 @@
   max-width: 100%;
   margin: 0;
 }
+
+/* Ordinal plans are independent of the day planner. */
+button.km-outline-open,
+dialog.km-outline button {
+  font: inherit;
+  font-weight: 700;
+  color: var(--koma-accent, #216553);
+  border-radius: 0.7rem;
+  background: var(--koma-tint, #eaf5ef);
+  padding: 0.5rem 0.75rem;
+  min-height: 36px;
+  border: 1px solid transparent;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  width: auto;
+  max-width: 100%;
+  height: auto;
+  white-space: normal;
+  text-align: left;
+  cursor: pointer;
+  margin: 0;
+  box-shadow: none;
+  overflow-wrap: anywhere;
+}
+button.km-outline-open:hover,
+dialog.km-outline button:hover {
+  border-color: currentColor;
+}
+button.km-outline-open span {
+  font-size: 1.25em;
+  line-height: 1;
+}
+dialog.km-outline {
+  --ko-paper: #fffefa;
+  --ko-bg: #f5f4ec;
+  --ko-edge: #e5e0d4;
+  --ko-ink: #342e24;
+  --ko-dim: #726858;
+  --ko-brand: #216553;
+  --ko-faint: #eaf5ef;
+  --ko-active: #fff0c9;
+  --ko-rust: #aa462f;
+  box-sizing: border-box;
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  transform: none;
+  color-scheme: light;
+  padding: 0;
+  border: 1px solid var(--ko-edge);
+  background: var(--ko-paper);
+  color: var(--ko-ink);
+  width: min(970px, 96vw);
+  max-width: 96vw;
+  max-height: 94vh;
+  max-height: 94dvh;
+  height: auto;
+  border-radius: 20px;
+  box-shadow: 0 12px 50px #13282024;
+  font: inherit;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  text-align: left;
+  container-type: inline-size;
+}
+dialog.km-outline[open] {
+  display: flex;
+  flex-direction: column;
+}
+dialog.km-outline:not([open]) {
+  display: none;
+}
+dialog.km-outline::backdrop {
+  background: rgb(29 35 32 / 45%);
+}
+.km-outline * {
+  box-sizing: border-box;
+}
+.dark dialog.km-outline,
+[data-theme='dark'] dialog.km-outline {
+  color-scheme: dark;
+  --ko-paper: #212924;
+  --ko-bg: #323a36;
+  --ko-edge: #49534e;
+  --ko-ink: #f7f4e9;
+  --ko-dim: #cec6b5;
+  --ko-brand: #93e3c4;
+  --ko-faint: #243d34;
+  --ko-active: #4a3922;
+  --ko-rust: #ffb092;
+}
+.km-outline .ko-head,
+.km-outline .ko-bottom {
+  padding: 12px 18px;
+  flex: none;
+}
+.km-outline .ko-title,
+.km-outline .ko-actions,
+.km-outline .ko-total {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0;
+}
+.km-outline .ko-title strong {
+  font-size: 1.13rem;
+  overflow-wrap: anywhere;
+  color: var(--ko-ink);
+}
+dialog.km-outline button {
+  background: var(--ko-faint);
+  color: var(--ko-brand);
+  min-height: 40px;
+}
+dialog.km-outline .ko-title button {
+  font-size: 22px;
+  line-height: 1;
+  min-width: 40px;
+  border-radius: 50%;
+  flex: none;
+}
+.km-outline .ko-total {
+  font-size: 14px;
+  color: var(--ko-brand);
+  margin-top: 6px;
+  font-weight: bold;
+}
+.km-outline progress {
+  flex: 1;
+  width: 0;
+  min-width: 12px;
+  height: 9px;
+  accent-color: var(--ko-brand);
+}
+.km-outline .ko-next {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  background: var(--ko-active);
+  border-left: 4px solid var(--ko-rust);
+  border-radius: 9px;
+  padding: 9px 12px;
+  margin-top: 10px;
+  font-size: 15px;
+}
+.km-outline .ko-next b {
+  color: var(--ko-rust);
+  flex: none;
+}
+.km-outline .ko-next span {
+  overflow-wrap: anywhere;
+  overflow: auto;
+  max-height: 10vh;
+  white-space: pre-wrap;
+}
+.km-outline .ko-scroll {
+  padding: 0 18px 12px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  min-height: 0;
+}
+.km-outline .ko-guide {
+  font-size: 13px;
+  color: var(--ko-dim);
+  margin-bottom: 10px;
+}
+.km-outline .ko-grid {
+  display: grid;
+  align-items: start;
+  gap: 10px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.km-outline .ko-grid table {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--ko-edge);
+  border-radius: 11px;
+  border-collapse: separate;
+  border-spacing: 0;
+  table-layout: fixed;
+  overflow: hidden;
+  margin: 0;
+  background: var(--ko-paper);
+  font-size: 14px;
+}
+.km-outline .ko-grid :is(th, td) {
+  padding: 0;
+  border: 0;
+  background: none;
+  vertical-align: middle;
+  text-align: left;
+  color: var(--ko-ink);
+  white-space: normal;
+}
+.km-outline .ko-grid thead th {
+  padding: 6px 8px;
+  font-size: 13px;
+  color: var(--ko-dim);
+  background: var(--ko-bg);
+}
+.km-outline .ko-grid th:first-child {
+  width: 52px;
+  text-align: center;
+}
+.km-outline .ko-grid tbody :is(th, td) {
+  border-top: 1px solid var(--ko-edge);
+}
+.km-outline .ko-grid tbody th {
+  color: var(--ko-rust);
+  border-right: 1px solid var(--ko-edge);
+  font-size: 13px;
+}
+.km-outline .ko-grid tr[data-mark='done'] > * {
+  background: var(--ko-faint);
+  color: var(--ko-brand);
+}
+.km-outline .ko-grid tr[data-mark='next'] > * {
+  background: var(--ko-active);
+  font-weight: bold;
+}
+.km-outline .ko-grid tr[data-mark='fixed'] th {
+  background: var(--ko-bg);
+}
+.km-outline .ko-grid th small {
+  display: block;
+  color: inherit;
+  font-size: 11px;
+}
+dialog.km-outline .ko-grid td textarea {
+  appearance: none;
+  font: inherit;
+  line-height: 1.45;
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  width: 100%;
+  height: auto;
+  min-height: 40px;
+  max-height: 9rem;
+  field-sizing: content;
+  resize: vertical;
+  overflow: auto;
+  padding: 9px 8px;
+  color: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  margin: 0;
+  border-radius: 0;
+  outline-offset: -2px;
+}
+dialog.km-outline .ko-grid textarea:focus {
+  outline: 2px solid var(--ko-brand);
+}
+.km-outline .ko-grid textarea::placeholder {
+  color: var(--ko-dim);
+}
+.km-outline .ko-bottom {
+  border-top: 1px solid var(--ko-edge);
+  font-size: 14px;
+}
+.km-outline [role='alert'] {
+  color: var(--ko-rust);
+}
+.km-outline .ko-actions {
+  flex-wrap: wrap;
+}
+dialog.km-outline .ko-save {
+  background: #216553;
+  color: white;
+  min-width: 98px;
+}
+@container (max-width:715px) {
+  .km-outline .ko-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container (max-width:500px) {
+  .km-outline .ko-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .km-outline .ko-head,
+  .km-outline .ko-bottom,
+  .km-outline .ko-scroll {
+    padding-inline: 10px;
+  }
+  .km-outline .ko-title strong {
+    font-size: 16px;
+  }
+  .km-outline .ko-next {
+    font-size: 14px;
+    gap: 8px;
+  }
+}
+@media (pointer: coarse) {
+  dialog.km-outline .ko-grid td textarea {
+    font-size: 16px;
+    min-height: 44px;
+  }
+}

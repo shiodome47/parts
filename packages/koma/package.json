@@ -1,6 +1,6 @@
 {
   "name": "@shiodome47/koma",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "期限までのコマ配分、今日のチェックリスト、前倒しと繰り越し、カレンダー。計算と React 画面",
   "keywords": [
     "study",

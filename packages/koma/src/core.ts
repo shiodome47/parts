@@ -176,3 +176,5 @@ export function createKoma(config: Config): Koma {
     apply: (state, today, action) => apply(c, plan(state, today), state, action),
   }
 }
+
+export * from './outline.js'
