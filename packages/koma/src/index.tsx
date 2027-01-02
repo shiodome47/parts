@@ -524,3 +524,5 @@ export function KomaBoard({ title = 'コマの計画', className = '', ...props 
     </div>
   )
 }
+
+export * from './OutlineEditor.js'

@@ -123,3 +123,26 @@ State は JSON 化できる weekStart（省略可）、entries（実績）、swa
 過去の未完了の編集は今日の予定に持ち越しません。実績から残りを組み直すので、夜に整理し忘れても翌朝に書き込みは不要です。複数端末で競合したメモや削除の解決、バックアップ、永続化は利用側が担当します。閲覧用に返したオブジェクトを直接編集しないでください。
 
 MIT
+
+## 教材・練習別の内訳（0.3.0 から）
+
+日付をまたいで、1番から目標までの内容を10行ずつ並べます。完了済みの行も含めて編集できます。予定や実際にやった内容を直しても、実績の数とメモは変わりません。
+
+```tsx
+import { KomaOutline, makeOutline } from '@shiodome47/koma'
+import '@shiodome47/koma/style.css'
+
+const outline = makeOutline({
+  total: 30,
+  entries: state.entries.filter(e => e.subject === 'read'),
+  suggestions: ['第1章を読む', '第2章を読む'],
+  values: { 2: '第1章を音読', 4: '' }
+})
+// outline.next?.text はホームにも表示できます。
+<KomaOutline title="読書" outline={outline} onSave={saveChanges} />
+```
+
+- 計算だけなら `@shiodome47/koma/core` の `makeOutline` を使えます。対象の教材と期間で絞った実績を入力します。実施日、時刻、ID 順で重複 ID を除き、先頭から完了印を付けます。通し模試のような日付固定の枠は `fixed: { day, after, count }` と `today` で指定できます。
+- 内容は教材と通し番号（1始まり）に対して保存します。予定日の移動や実績の削除・後日登録では完了印が移り、文面は同じ番号に残ります。日ごとのメモは実績 ID 側に残してください。初期案は suggestions 配列の先頭から使います。values の空文字は明示した空欄です。
+- Enter で次の行へ、Shift + Enter でセル内改行。縦一列の改行区切り貼り付け、未保存時の破棄確認、保存エラー時の入力保持に対応。90行を超える表は続きも開けます。
+- onSave は変更行だけの配列 `{ number, previous, text }[]` を受け取ります。同期時は行ごとにマージし、一括保存してください。保存に失敗した場合は false を返すか例外を投げます。実績の追加・取消、親アプリへの送信、端末への永続化は部品の外で行います。
