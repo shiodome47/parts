@@ -1,7 +1,7 @@
 {
   "name": "@shiodome47/koma-results",
-  "version": "0.1.0",
-  "description": "完了したコマの実績を専門アプリから親アプリへ届ける。送信・受信・日別集計と重複確認",
+  "version": "0.2.0",
+  "description": "専門アプリから親へコマ実績・今日の目標と予定を連携。任意のReact設定画面付き",
   "license": "MIT",
   "type": "module",
   "repository": {
@@ -9,21 +9,41 @@
     "url": "git+https://github.com/shiodome47/parts.git",
     "directory": "packages/koma-results"
   },
-  "files": ["dist"],
+  "files": [
+    "dist"
+  ],
   "types": "./dist/index.d.ts",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
+    },
+    "./plan": {
+      "types": "./dist/plan.d.ts",
+      "import": "./dist/plan.js"
+    },
+    "./react": {
+      "types": "./dist/react.d.ts",
+      "import": "./dist/react.js"
     }
   },
   "sideEffects": false,
-  "publishConfig": { "access": "public" },
+  "publishConfig": {
+    "access": "public"
+  },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run",
     "build": "tsc -p tsconfig.build.json",
     "prepublishOnly": "npm run typecheck && npm test",
     "prepack": "npm run build"
+  },
+  "peerDependencies": {
+    "react": "^18 || ^19"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    }
   }
 }

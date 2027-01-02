@@ -178,3 +178,4 @@ export function createKoma(config: Config): Koma {
 }
 
 export * from './outline.js'
+export * from './sheet.js'

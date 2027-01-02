@@ -628,3 +628,486 @@ dialog.km-outline .ko-save {
     min-height: 44px;
   }
 }
+
+.km-sheet.studySheet.card {
+  padding: 0;
+  overflow: clip;
+}
+.km-sheet .gridTitle,
+.km-sheet .gridTools,
+.km-sheet .gridFooter {
+  padding-inline: clamp(14px, 3vw, 26px);
+}
+.km-sheet .gridTitle {
+  padding-block: 17px 12px;
+}
+.km-sheet .gridTitle b {
+  color: var(--green, #23624f);
+  font-size: 20px;
+  white-space: nowrap;
+}
+.km-sheet .gridTitle b span {
+  font-size: 15px;
+}
+.km-sheet .studyMeter {
+  height: 5px;
+  background: #eee9de;
+}
+.km-sheet .studyMeter div {
+  height: 100%;
+  background: #31846a;
+}
+.km-sheet .gridTools {
+  padding-block: 12px;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.km-sheet .studySort {
+  display: flex;
+  padding: 3px;
+  background: #f4f1e7;
+  border-radius: 12px;
+}
+.km-sheet .studySort button {
+  font-size: 15px;
+  color: var(--km-muted, #58685e);
+  padding: 8px 17px;
+  border-radius: 9px;
+}
+.km-sheet .studySort [aria-pressed='true'] {
+  color: #fff;
+  background: var(--green, #23624f);
+}
+.km-sheet .gridTools select {
+  width: auto;
+  min-width: 0;
+  max-width: 45%;
+  border: 1px solid var(--line, #e2e5d9);
+  border-radius: 9px;
+  background: white;
+  font-size: 15px;
+  padding: 8px 12px;
+  min-height: 42px;
+}
+.km-sheet .studyScroll {
+  position: relative;
+  overflow: auto;
+  scroll-padding-block: 46px 10px;
+  max-height: clamp(340px, 100dvh - 340px, 710px);
+  border-block: 1px solid var(--line, #e2e5d9);
+  scrollbar-color: #c5d4c9 #f8f6ef;
+}
+.km-sheet .studyGrid {
+  table-layout: fixed;
+  width: 100%;
+  border-spacing: 0;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+.km-sheet .studyGrid th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: #f5f3e9;
+  color: var(--km-muted, #58685e);
+  font-size: 13px;
+  border-bottom: 1px solid var(--line, #e2e5d9);
+  height: 37px;
+}
+.km-sheet .studyGrid td {
+  border-bottom: 1px solid #efece3;
+  height: 44px;
+}
+.km-sheet .studyGrid :is(th, td) {
+  text-align: center;
+  padding: 0 6px;
+}
+.km-sheet .studyGrid tr > :first-child {
+  width: 10%;
+}
+.km-sheet .studyGrid tr > :nth-child(2) {
+  width: 21%;
+  text-align: left;
+}
+.km-sheet .studyGrid tr > :nth-child(3) {
+  width: 10%;
+  border-inline: 1px solid #eeeae0;
+}
+.km-sheet .studyGrid tr > :nth-child(4) {
+  text-align: left;
+  padding: 0;
+}
+.km-sheet .studyGrid tr > th:nth-child(4) {
+  padding-left: 14px;
+}
+.km-sheet .studyGrid tr > :last-child {
+  width: 8%;
+}
+.km-sheet .studyGrid tr[data-split='true'] td {
+  border-top: 1px solid #dbd6c8;
+}
+.km-sheet .studyGrid tr[data-today] {
+  background: #fff8e2;
+}
+.km-sheet .studyGrid tr[data-done='true'] {
+  background: #edf6ed;
+}
+.km-sheet .studyGrid tr:focus-within {
+  background: #f4f9f7;
+}
+.km-sheet .studyGrid .cellDay {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  color: var(--km-muted, #58685e);
+}
+.km-sheet .studyGrid tr[data-done='true'] .cellDay {
+  color: var(--green, #23624f);
+}
+.km-sheet .studyGrid tr[data-today]:not([data-done='true']) .cellDay {
+  color: #995314;
+}
+.km-sheet .studyGrid .cellBook {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+  min-height: 40px;
+  width: 100%;
+}
+.km-sheet .studyGrid .cellBook:before {
+  content: '';
+  width: 9px;
+  height: 9px;
+  flex: none;
+  background: var(--tint);
+  border-radius: 50%;
+}
+.km-sheet .studyGrid .cellBook:hover {
+  text-decoration: underline;
+}
+.km-sheet .studyGrid tr > td:nth-child(3) span {
+  font-size: 13px;
+  color: var(--km-muted, #58685e);
+}
+.km-sheet .studyGrid textarea {
+  display: block;
+  width: 100%;
+  min-height: 43px;
+  max-height: 12em;
+  resize: none;
+  margin: 0;
+  font: inherit;
+  font-size: 16px;
+  field-sizing: content;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  padding: 9px 14px;
+}
+.km-sheet .studyGrid textarea:focus {
+  background: white;
+  outline: 2px solid var(--green, #23624f);
+  outline-offset: -2px;
+}
+.km-sheet .studyGrid .outlineMemo {
+  display: grid;
+  place-content: center;
+  width: 100%;
+  min-height: 42px;
+  color: var(--green, #23624f);
+}
+.km-sheet .studyGrid .outlineMemo[data-has-memo='true'] svg {
+  background: var(--green, #23624f);
+}
+.km-sheet .gridFooter {
+  min-height: 49px;
+  flex-wrap: wrap;
+  gap: 0 8px;
+}
+@media (max-width: 760px) {
+  .km-sheet .studySort button {
+    padding: 8px 11px;
+    font-size: 14px;
+  }
+  .km-sheet .gridTools select {
+    max-width: 36%;
+    font-size: 14px;
+    padding: 6px;
+  }
+  .km-sheet .studyGrid {
+    font-size: 14px;
+  }
+  .km-sheet .studyGrid tr > :first-child {
+    width: 13%;
+  }
+  .km-sheet .studyGrid tr > :nth-child(2) {
+    width: 24%;
+  }
+  .km-sheet .studyGrid tr > :nth-child(3) {
+    width: 8%;
+  }
+  .km-sheet .studyGrid tr > :nth-child(3) span {
+    display: none;
+  }
+  .km-sheet .studyGrid textarea {
+    padding: 9px 8px;
+  }
+  .km-sheet .studyGrid tr > th:nth-child(4) {
+    padding-left: 8px;
+  }
+}
+@media (max-width: 600px) {
+  .km-sheet .gridTitle {
+    padding: 12px;
+  }
+  .km-sheet .gridTitle h2 {
+    font-size: 17px;
+    gap: 5px;
+  }
+  .km-sheet .gridTitle b {
+    font-size: 16px;
+  }
+  .km-sheet .gridTitle b span {
+    font-size: 13px;
+  }
+  .km-sheet .gridTools {
+    padding: 9px 8px;
+    gap: 4px;
+  }
+  .km-sheet .studySort button {
+    font-size: 13px;
+    padding: 7px 8px;
+    min-height: 36px;
+  }
+  .km-sheet .gridTools select {
+    width: 30%;
+    font-size: 13px;
+  }
+  .km-sheet .studyScroll {
+    max-height: clamp(315px, 100dvh - 373px, 670px);
+  }
+  .km-sheet .studyGrid,
+  .km-sheet .studyGrid thead,
+  .km-sheet .studyGrid tbody {
+    display: block;
+  }
+  .km-sheet .studyGrid thead {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+  }
+  .km-sheet .studyGrid tr {
+    display: grid;
+    grid-template-columns: 54px auto 1fr 42px;
+    align-items: center;
+    padding: 5px 0;
+    border-bottom: 1px solid #eeeae0;
+  }
+  .km-sheet .studyGrid thead tr {
+    background: #f5f3e9;
+    grid-template-columns: 54px 1fr 42px;
+  }
+  .km-sheet .studyGrid tr > :is(th, td):nth-child(n) {
+    position: static;
+    width: 100%;
+    height: auto;
+    border: 0;
+    padding: 0;
+    font-size: 13px;
+  }
+  .km-sheet .studyGrid tr > td:nth-child(1) {
+    grid-area: 1/1/3;
+    align-self: start;
+    padding-top: 3px;
+  }
+  .km-sheet .studyGrid tr > td:nth-child(2) {
+    grid-area: 1/2;
+  }
+  .km-sheet .studyGrid tr > td:nth-child(3) {
+    grid-area: 1/3;
+    text-align: left;
+    padding-left: 8px;
+    color: var(--km-muted, #58685e);
+  }
+  .km-sheet .studyGrid tr > td:nth-child(3)::after {
+    content: 'コマ目';
+  }
+  .km-sheet .studyGrid tr > td:nth-child(4) {
+    grid-area: 2/2/3/4;
+  }
+  .km-sheet .studyGrid tr > td:nth-child(5) {
+    grid-area: 1/4/3;
+  }
+  .km-sheet .studyGrid th:nth-child(2),
+  .km-sheet .studyGrid th:nth-child(3) {
+    display: none;
+  }
+  .km-sheet .studyGrid .cellBook {
+    min-height: 26px;
+    gap: 5px;
+    color: var(--km-muted, #58685e);
+  }
+  .km-sheet .studyGrid .cellDay {
+    flex-direction: column-reverse;
+    gap: 2px;
+  }
+  .km-sheet .studyGrid textarea {
+    padding: 2px 0;
+    min-height: 30px;
+    font-size: 16px;
+    line-height: 1.45;
+  }
+  .km-sheet .studyGrid textarea:focus {
+    padding-inline: 4px;
+  }
+  .km-sheet .studyGrid tr[data-split='true'] {
+    border-top: 1px solid #dbd6c8;
+  }
+  .km-sheet .gridFooter {
+    padding: 5px 10px;
+  }
+  .km-sheet .gridFooter small,
+  .km-sheet .gridFooter .link {
+    font-size: 12px;
+  }
+}
+@media (max-width: 365px) {
+  .km-sheet .gridTitle h2 svg {
+    display: none;
+  }
+  .km-sheet .studySort button {
+    padding: 6px 5px;
+  }
+  .km-sheet .gridTools select {
+    width: 29%;
+  }
+  .km-sheet .studyGrid tr {
+    grid-template-columns: 46px auto 1fr 37px;
+  }
+  .km-sheet .studyGrid tr > td:nth-child(3) {
+    padding-left: 4px;
+    font-size: 12px;
+  }
+}
+
+@media (max-width: 600px) {
+  .km-sheet .studyGrid tr[data-done='false'] td:nth-child(4) {
+    grid-column-end: 5;
+    padding-right: 7px;
+  }
+  .km-sheet .studyGrid tr[data-done='false'] td:last-child {
+    display: none;
+  }
+}
+@media (min-width: 601px) and (max-width: 880px) {
+  .km-sheet .studyScroll {
+    max-height: clamp(300px, 100dvh - 400px, 680px);
+  }
+  .km-sheet .studyGrid .cellBook {
+    font-size: 14px;
+    gap: 4px;
+  }
+}
+
+.km-sheet {
+  min-width: 0;
+  max-width: 100%;
+}
+.km-sheet .between {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.km-sheet .gridTitle h2 {
+  margin: 0;
+}
+.km-sheet .km-pace {
+  padding: 8px clamp(12px, 3vw, 26px) 0;
+  font-size: 14px;
+}
+.km-sheet .km-pace summary {
+  cursor: pointer;
+  color: var(--green, #23624f);
+}
+.km-sheet .km-weeks {
+  overflow: auto;
+  padding: 0 12px 14px;
+  max-height: 55vh;
+}
+.km-sheet .km-weeks table {
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  white-space: nowrap;
+}
+.km-sheet .km-weeks :is(th, td) {
+  padding: 8px;
+  border-bottom: 1px solid #e6e4df;
+}
+.km-sheet .studySort button {
+  border: none;
+  box-shadow: none;
+  line-height: 1.3;
+}
+.km-sheet .studySort button[aria-pressed='false'] {
+  background: transparent;
+}
+.km-sheet .studyGrid :is(button.cellBook, button.outlineMemo) {
+  box-shadow: none;
+  background: transparent;
+  justify-content: flex-start;
+  padding: 0;
+  border: none;
+  font: inherit;
+}
+.km-sheet .studyGrid button.outlineMemo {
+  justify-content: center;
+}
+.km-sheet .studyGrid textarea {
+  box-sizing: border-box;
+  line-height: 1.5;
+}
+.km-sheet .km-error {
+  color: #8c2913;
+  padding: 8px;
+}
+.km-sheet textarea[aria-invalid='true'] {
+  outline: 2px solid #8c2913;
+}
+.km-sheet .studyGrid span.cellBook:hover {
+  text-decoration: none;
+}
+@media (max-width: 600px) {
+  .km-sheet .studyGrid tr {
+    grid-template-columns: 48px auto minmax(0, 1fr) 38px;
+  }
+  .km-sheet .studyGrid .cellBook {
+    font-size: 12px;
+    overflow-wrap: anywhere;
+  }
+  .km-sheet .studyGrid tr > td:nth-child(3) {
+    font-size: 12px;
+    white-space: nowrap;
+  }
+  .km-sheet .studyGrid :is(td, th) {
+    min-width: 0;
+  }
+  .km-sheet .studySort {
+    max-width: 100%;
+  }
+  .km-sheet .gridTools select {
+    flex: 1 1 74px;
+    max-width: 100%;
+    width: 80px;
+  }
+  .km-sheet .gridTitle {
+    gap: 2px;
+  }
+  .km-sheet .km-pace {
+    font-size: 12px;
+  }
+}
