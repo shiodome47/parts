@@ -165,3 +165,9 @@ const outline = makeOutline({
 ```
 
 メモは実績の ID で読み書きします。内訳の `onSave` には本文の変更だけが渡ります。メモを開くときも内訳をマウントしたままにすると、編集途中の本文やスクロール位置が残ります。
+
+## 全コマの一覧と達成予測（0.5.0）
+
+KomaSheet は plan に outlines（練習IDごとの makeOutline の戻り値）を加え、forecast と onSave(row, { number, previous, text }) を渡して使います。style.css を読み込んでください。行から離れるか Enter で保存し、失敗時は onSave で例外を返してください。空欄、過去の実績と日付未定の行を残します。固定日のある教材は予測の各項目に outlineRow を指定します。500行を超える一覧は分割します。weekly に独自の週表、renderMemo にコマごとのメモ操作を渡せます。KomaMemoButton と KomaMemoForm は履歴の保存方法をアプリに任せます。
+
+core の sheetRows は一覧の組み立て、completionPace は実績日の配列と目標から直近最大7日間のペース・達成日を計算します。アプリ側で完了条件と重複を確認してください。予定数は実績に含めません。

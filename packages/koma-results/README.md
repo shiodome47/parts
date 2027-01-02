@@ -42,3 +42,11 @@ npm run typecheck -w @shiodome47/koma-results
 npm test -w @shiodome47/koma-results
 npm pack -w @shiodome47/koma-results
 ```
+
+## 今日の予定と設定画面（0.2.0）
+
+実績 v1 はそのまま使えます。予定を連携する場合は `@shiodome47/koma-results/plan` から dayPlan、jstDay、withDayPlan、planApp、readPlan を読み込みます。送信は `withDayPlan(createSender(options), options)`。options に planSource(link) を追加し、確定済みの { plan, verifyPlan } を返します。verifyPlan は送信直前に同期先・元データを再確認します。client は AbortSignal を第3引数で受け取ります。親は連携確定後に専用区画を読み、readPlan(remote, project) で検査して当日だけ採用します。
+
+共有するのは版・プロジェクト・日本の日付・目標・予定だけです。0 は休み、両方 null は期間外です。予定は完了数に加算しません。連携先の追加時は同期サーバー側の許可と planApp の両方を変更してください。
+
+React 18/19 の専門アプリでは `@shiodome47/koma-results/react` の ResultsPanel に subject、appName、synced、disabled、ask、notify、api（ResultsPanel 用の送信操作と購読関数）を渡せます。親や計算だけの利用に React は不要です。連携 URL や端末追加コードは公開しないでください。
