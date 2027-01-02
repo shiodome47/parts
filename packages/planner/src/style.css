@@ -2336,6 +2336,12 @@
   color: var(--pl-muted);
   text-decoration: line-through;
 }
+/* 今回は中止にした習慣（臨時のお休み・開催中止）: やめたやることと同じ、灰色の ✕ と取り消し線 */
+.planner .pl-habit-skipped .pl-square {
+  border-color: var(--pl-muted);
+  background: var(--pl-panel-2);
+  color: var(--pl-muted);
+}
 /* メモ: 書きかけがあるのに、外側・Esc で閉じようとしたときの知らせ */
 .planner .pl-note-blocked {
   margin: 0;

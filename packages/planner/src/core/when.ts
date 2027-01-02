@@ -62,16 +62,44 @@ function checkDays(h: Habit): string[] {
   return days
 }
 
-/** 前にやった日（いちばん新しいチェックの日。まだ 1 回もやっていなければ undefined） */
+/** 中止にした日（暦にある日だけ） */
+function skipDays(h: Habit): string[] {
+  return (h.skips ?? []).filter(isDayKey)
+}
+
+/** 前にやった日（いちばん新しいチェックの日。まだ 1 回もやっていなければ undefined。中止にした日は入れない） */
 export function rollingLast(h: Habit): Date | undefined {
   const last = checkDays(h).sort().pop()
   return last ? dayDate(last) : undefined
 }
 
-/** 次の期日（前にやった日から、間隔だけ先。間隔のある習慣でない・まだ 1 回もやっていなければ undefined） */
+/** 次の回を数えはじめる日（前にやった日か、中止にした日の、新しいほう。どちらも無ければ undefined） */
+export function rollingAnchor(h: Habit): Date | undefined {
+  const last = [...checkDays(h), ...skipDays(h)].sort().pop()
+  return last ? dayDate(last) : undefined
+}
+
+/** 次の期日（前にやった日・中止にした日から、間隔だけ先。間隔のある習慣でない・まだ 1 回もやっていなければ undefined） */
 export function rollingDue(h: Habit): Date | undefined {
-  const last = isRolling(h) ? rollingLast(h) : undefined
+  const last = isRolling(h) ? rollingAnchor(h) : undefined
   return last ? addEvery(last, h.every!, h.period as EveryUnit) : undefined
+}
+
+/**
+ * その日を含む期間（毎週ならその週）の回を、中止にしたか。
+ * ◯日ごと などは、その日に中止にしたか（中止にした日から、次の回を数える）
+ */
+export function habitSkippedInPeriod(h: Habit, day: Date): boolean {
+  const days = skipDays(h)
+  if (days.length === 0) return false
+  if (isRolling(h)) return days.includes(dayKey(day))
+  const key = periodKey(h.period, day)
+  return days.some((d) => periodKey(h.period, dayDate(d)) === key)
+}
+
+/** その日を含む期間の回が、もう片づいているか（チェックした・中止にした） */
+export function habitClosedInPeriod(h: Habit, day: Date): boolean {
+  return habitDoneInPeriod(h, day) || habitSkippedInPeriod(h, day)
 }
 
 /**
@@ -182,7 +210,7 @@ function datesInWeek(h: Habit, now: Date): Date[] {
 }
 
 /**
- * その列に、自動で出す「その日」（出さないなら undefined）。その日の期間に、もうチェックしていれば出さない
+ * その列に、自動で出す「その日」（出さないなら undefined）。その日の期間に、もうチェックした・中止にしたなら出さない
  * - 今日: 毎月の日・毎週の曜日が、今日か、過ぎていてまだのとき（今の期間の分）
  * - 今週: 毎月の日が、今週のとき（週が月をまたぐときは、両方の分）
  * - 毎年の日付（月）を決めたもの・間隔のあるもの（◯日ごと など）は、ここでは出さない
@@ -198,16 +226,16 @@ export function autoDue(h: Habit, column: BoardHorizon, now: Date): Date | undef
   if (column === 'today') {
     if (yearMonthOnly) return undefined
     const due = whenDate(h, now)
-    return due && dayKey(due) <= dayKey(now) && !habitDoneInPeriod(h, due) ? due : undefined
+    return due && dayKey(due) <= dayKey(now) && !habitClosedInPeriod(h, due) ? due : undefined
   }
   if (column === 'week') {
     if (h.period === 'week' || yearMonthOnly) return undefined
-    return datesInWeek(h, now).find((d) => !habitDoneInPeriod(h, d))
+    return datesInWeek(h, now).find((d) => !habitClosedInPeriod(h, d))
   }
   if (column === 'month') {
     if (h.period !== 'year') return undefined
     const due = whenDate(h, now)
-    return due && due.getMonth() === now.getMonth() && !habitDoneInPeriod(h, due) ? due : undefined
+    return due && due.getMonth() === now.getMonth() && !habitClosedInPeriod(h, due) ? due : undefined
   }
   return undefined
 }

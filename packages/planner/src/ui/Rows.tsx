@@ -40,6 +40,7 @@ import { CountControl, useCountMenu } from './Count'
 import { RepsControl, useRepsMenu } from './Reps'
 import { useCheckDayMenu, useDoneDayMenu } from './DoneDay'
 import { rollingChip, useRollingMenu } from './Rolling'
+import { useSkipMenu } from './Skip'
 
 /** やること 1 行（番号・丸いチェック・名前・下ろすボタン・…） */
 export function TaskRow({
@@ -252,7 +253,7 @@ export function HabitRow({
    */
   slot?: PlaceTarget
 }) {
-  const { habit, checked, project, faded, placedTo, auto, dueDay } = view
+  const { habit, checked, skipped, project, faded, placedTo, auto, dueDay } = view
   const { simple } = useDisplay()
   const [renaming, setRenaming] = useState(false)
   const [noteOpen, setNoteOpen] = useState(false)
@@ -283,6 +284,8 @@ export function HabitRow({
   const repsMenu = useRepsMenu(habit, data, levelDay, apply)
   // その行のチェック（回数がめざす数に届いたときにも使う）
   const checkRow = (d: PlannerData, h: typeof habit) => checkHabitFor(d, h, auto || isYearlyDated(h) ? dueDay : undefined, now)
+  // 今回は中止（臨時のお休み・開催中止など）。行に出している回（チェックと同じ回）を中止にする。✕ を押すと取り消す
+  const skip = useSkipMenu(habit, data, apply, now, auto || isYearlyDated(habit) ? dueDay : undefined, { checked, skipped })
   // やることに移す: 習慣（と、チェックの記録）は消えるので、下の知らせから取り消せるようにする
   const notify = useNotice()
   const moveToTask = () => {
@@ -311,20 +314,22 @@ export function HabitRow({
     <li
       ref={sortable.ref}
       style={sortable.style}
-      className={`pl-habit${checked ? ' pl-done' : ''}${habit.tiers ? ' pl-habit-tiered' : ''}${levelClass(habit, checked, levelDay)}${faded ? ' pl-faded' : ''}${auto ? ' pl-habit-auto' : ''}${sortable.isDragging ? ' pl-dragging' : ''}${sortable.hintClass}`}
+      className={`pl-habit${checked ? ' pl-done' : ''}${skipped ? ' pl-canceled pl-habit-skipped' : ''}${habit.tiers ? ' pl-habit-tiered' : ''}${levelClass(habit, checked, levelDay)}${faded ? ' pl-faded' : ''}${auto ? ' pl-habit-auto' : ''}${sortable.isDragging ? ' pl-dragging' : ''}${sortable.hintClass}`}
       {...sortable.handleProps}
     >
       <button
         type="button"
         role="checkbox"
         aria-checked={checked}
-        aria-label={checked ? `「${habit.title}」のチェックを外す` : `「${habit.title}」をチェック`}
+        aria-label={skipped ? `「${habit.title}」の中止を取り消す` : checked ? `「${habit.title}」のチェックを外す` : `「${habit.title}」をチェック`}
+        title={skipped ? '今回は中止（押すと取り消す）' : undefined}
         className="pl-square"
         // 「その日」で出している前・次の期間の分（11/30 など）は、その期間にチェックを付ける
         // 毎年の日付を決めたものは、どの欄でも、行に出している回（次の 1 回）にチェックを付ける
-        onClick={() => apply(checkRow(data, habit))}
+        // 中止にした回は、押すと中止を取り消す（まだに戻る）
+        onClick={() => (skipped ? skip.unskip() : apply(checkRow(data, habit)))}
       >
-        {checked && <Check aria-hidden="true" />}
+        {skipped ? <X aria-hidden="true" /> : checked && <Check aria-hidden="true" />}
       </button>
       {/* 3 段階の習慣は、名前の下に中身（まだ）か、低・中・上（済み）。回数を数えるものは「12/21 回 ＋1」。名前の幅を狭めないように */}
       {habit.tiers || habit.reps ? (
@@ -369,7 +374,7 @@ export function HabitRow({
         </button>
       )}
       {!simple && placedTo && <span className="pl-chip">→{PLACED_MARK[placedTo]}</span>}
-      {quick && !checked && !faded && (
+      {quick && !checked && !skipped && !faded && (
         <button type="button" className="pl-place-button" onClick={() => apply(placeHabitDown(data, habit, quick, now))} title={PLACE_LABEL[quick]}>
           {PLACED_MARK[quick]}↓
         </button>
@@ -378,7 +383,7 @@ export function HabitRow({
         label={`「${habit.title}」の操作`}
         // やることの欄の上に出しているもの: 優先度を選ぶと、その欄のやることになる（A1・B2 … と並ぶ。ドラッグで並べ替えられる）
         header={(close) =>
-          slot && !checked ? (
+          slot && !checked && !skipped ? (
             <div className="pl-menu-priorities" role="group" aria-label="優先度を決めて、やることにする">
               {PRIORITIES.map((p) => (
                 <button
@@ -393,7 +398,7 @@ export function HabitRow({
                 </button>
               ))}
             </div>
-          ) : targets.length > 0 && !checked ? (
+          ) : targets.length > 0 && !checked && !skipped ? (
             // 今回だけ、やることにする（今週やる など）。名前を押すと C、A〜D を押すと、その優先度のやることになる（ルーチンはそのまま）
             <div className="pl-menu-place" role="group" aria-label="今回だけ、やることにする">
               <div className="pl-menu-place-title">今回だけ、やることにする</div>
@@ -442,6 +447,7 @@ export function HabitRow({
           ...repsMenu.items,
           ...projectMenu.items,
           'separator',
+          ...skip.items,
           ...checkDay.items,
           { label: 'やることに移す（1 回で終わるもの）', onSelect: moveToTask },
           end.items[0],
