@@ -146,3 +146,22 @@ const outline = makeOutline({
 - 内容は教材と通し番号（1始まり）に対して保存します。予定日の移動や実績の削除・後日登録では完了印が移り、文面は同じ番号に残ります。日ごとのメモは実績 ID 側に残してください。初期案は suggestions 配列の先頭から使います。values の空文字は明示した空欄です。
 - Enter で次の行へ、Shift + Enter でセル内改行。縦一列の改行区切り貼り付け、未保存時の破棄確認、保存エラー時の入力保持に対応。90行を超える表は続きも開けます。
 - onSave は変更行だけの配列 `{ number, previous, text }[]` を受け取ります。同期時は行ごとにマージし、一括保存してください。保存に失敗した場合は false を返すか例外を投げます。実績の追加・取消、親アプリへの送信、端末への永続化は部品の外で行います。
+
+### 内訳の行にボタンを付ける（0.4.0 から）
+
+`renderRowAction` は任意です。指定すると、各行の本文の右にアプリ側の操作を置けます。完了したコマに練習メモを付ける例です。
+
+```tsx
+<KomaOutline
+  title="読書"
+  outline={outline}
+  onSave={saveChanges}
+  renderRowAction={({ number, entry }) => entry && (
+    <button type="button" aria-label={number + 'コマ目のメモ'} onClick={() => openMemo(entry.id)}>
+      メモ
+    </button>
+  )}
+/>
+```
+
+メモは実績の ID で読み書きします。内訳の `onSave` には本文の変更だけが渡ります。メモを開くときも内訳をマウントしたままにすると、編集途中の本文やスクロール位置が残ります。

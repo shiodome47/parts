@@ -1,6 +1,6 @@
 import { cleanup, render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { it, expect, vi, afterEach } from 'vitest'
-import { KomaOutline, makeOutline } from './index.js'
+import { KomaOutline, makeOutline, type KomaOutlineProps } from './index.js'
 const row = (id: string, day = '2027-01-02') => ({ id, day })
 const example = {
   total: 30,
@@ -25,14 +25,21 @@ it('numbers are stable, preserve blank overrides and accept fixed sessions with 
   expect(makeOutline({ ...example, fixed, today: fixed.day }).next?.number).toBe(8)
   expect(makeOutline({ ...example, total: 2 }).next).toBeUndefined()
 })
-function open(save = vi.fn()) {
+function open(save = vi.fn(), renderRowAction?: KomaOutlineProps['renderRowAction']) {
   HTMLDialogElement.prototype.showModal = function () {
     this.open = true
   }
   HTMLDialogElement.prototype.close = function () {
     this.open = false
   }
-  render(<KomaOutline title="教材" outline={makeOutline(example)} onSave={save} />)
+  render(
+    <KomaOutline
+      title="教材"
+      outline={makeOutline(example)}
+      onSave={save}
+      renderRowAction={renderRowAction}
+    />,
+  )
   fireEvent.click(screen.getByRole('button', { name: '教材の30コマの内訳' }))
   return save
 }
@@ -62,4 +69,21 @@ it('retains draft on failure, confirms discard and prevents oversized pastes', a
   fireEvent.click(screen.getByLabelText('内訳を閉じる'))
   fireEvent.click(screen.getByText('破棄する'))
   expect(save).toHaveBeenCalledTimes(1)
+})
+
+it('lets the caller act on a completed entry without saving or resetting the draft', () => {
+  const select = vi.fn()
+  const save = open(vi.fn(), ({ entry, number }) =>
+    entry ? (
+      <button type="button" onClick={() => select(entry.id)}>
+        {number}コマ目のメモ
+      </button>
+    ) : null,
+  )
+  expect(screen.getAllByRole('button', { name: /コマ目のメモ/ })).toHaveLength(3)
+  fireEvent.change(cell(5), { target: { value: '下書き' } })
+  fireEvent.click(screen.getByRole('button', { name: '2コマ目のメモ' }))
+  expect(select).toHaveBeenCalledWith('b')
+  expect(cell(5).value).toBe('下書き')
+  expect(save).not.toHaveBeenCalled()
 })
